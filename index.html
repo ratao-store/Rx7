@@ -1513,8 +1513,14 @@
         <div class="modal-content modal-content-large">
             <i class="fas fa-times close-modal" onclick="toggleModal('adminPanelModal')"></i>
             <h2 class="section-title" style="margin-bottom: 20px;">Painel de Controle Central</h2>
+
+            <div id="unblockerSection" style="display: none; background: rgba(255,255,255,0.02); border: 1px solid rgba(0,243,255,0.2); border-radius: 10px; padding: 18px; margin-bottom: 20px;">
+                <h3 style="color:#fff; margin-bottom: 8px;"><i class="fas fa-unlock-alt"></i> Central de Desbloqueio de Contas</h3>
+                <p style="font-size: 0.85rem; color: #8a8aa3; margin-bottom: 14px;">Função exclusiva deste cargo: desbloquear contas bloqueadas informando o motivo.</p>
+                <div id="unblockerAccountsContainer"></div>
+            </div>
              
-            <div class="admin-layout">
+            <div class="admin-layout" id="mainAdminLayout">
                 <div id="productFormColumn">
                     <h3 style="color:#fff; margin-bottom: 12px;" id="formAdminTitle">Adicionar Novo Produto</h3>
                     <div id="dailyLimitBanner" class="daily-limit-banner" style="display: none;"></div>
@@ -1602,12 +1608,14 @@
                             </div>
                             <div class="form-group">
                                 <label>Nível</label>
-                                <select id="teamRole" class="form-control" required>
+                                <select id="teamRole" class="form-control" onchange="renderCreateAccountLocks()" required>
                                     <option value="stock_assistant">Repositor</option>
                                     <option value="attendant">Entregador</option>
                                     <option value="store_manager">Gerente</option>
+                                    <option value="unblocker">Desbloqueador</option>
                                 </select>
                             </div>
+                            <div class="form-group" id="createAccountLocksBox" style="margin-bottom: 14px;"></div>
                             <button type="submit" class="btn-buy" style="background: linear-gradient(135deg, var(--neon-purple), var(--neon-pink));">Criar Acesso Editor</button>
                         </form>
                     </div>
@@ -1679,7 +1687,8 @@
             owner: "Dono",
             stock_assistant: "Repositor",
             attendant: "Entregador",
-            store_manager: "Gerente"
+            store_manager: "Gerente",
+            unblocker: "Desbloqueador"
         };
 
         const AUDIT_CATEGORY_LABELS = {
@@ -1715,6 +1724,59 @@
             if (actionType === "edit_remove") return Boolean(member.blockEditRemove);
             if (actionType === "deliver_order") return Boolean(member.blockDeliverOrder);
             return false;
+        }
+
+        function hasAnyAccountLock(member) {
+            if (!member) return false;
+            return Boolean(member.blocked || member.blockAddProduct || member.blockEditRemove || member.blockDeliverOrder);
+        }
+
+        function getRoleResponsibilityLocks(roleKey) {
+            if (roleKey === "stock_assistant") {
+                return [{ field: "blockAddProduct", label: "Bloquear Postagem" }];
+            }
+            if (roleKey === "attendant") {
+                return [{ field: "blockDeliverOrder", label: "Bloquear Entrega" }];
+            }
+            if (roleKey === "store_manager") {
+                return [
+                    { field: "blockAddProduct", label: "Bloquear Postagem" },
+                    { field: "blockEditRemove", label: "Bloquear Editar/Remover" },
+                    { field: "blockDeliverOrder", label: "Bloquear Entrega" }
+                ];
+            }
+            return [];
+        }
+
+        function renderCreateAccountLocks() {
+            const box = document.getElementById('createAccountLocksBox');
+            const roleSelect = document.getElementById('teamRole');
+            if (!box || !roleSelect) return;
+
+            const roleKey = roleSelect.value;
+            const respLocks = getRoleResponsibilityLocks(roleKey);
+            let html = `<div class="account-lock-panel" style="margin-top:0;">`;
+
+            if (respLocks.length === 0) {
+                html += `<div style="font-size:0.74rem; color:#8a8aa3;">Cargo sem funções de loja para bloquear.</div>`;
+            } else {
+                respLocks.forEach(item => {
+                    html += `
+                        <label class="account-lock-check">
+                            <input type="checkbox" id="createLock-${item.field}">
+                            ${item.label}
+                        </label>
+                    `;
+                });
+            }
+
+            html += `
+                <label class="account-lock-check">
+                    <input type="checkbox" id="createLock-blocked">
+                    Bloquear Loguin
+                </label>
+            </div>`;
+            box.innerHTML = html;
         }
 
         function recordAuditLog(actionText, logCategory = "other", skipForOwner = false, extraData = {}) {
@@ -1778,7 +1840,9 @@
                 desc: snap.desc || "",
                 category: snap.category || "Geral",
                 imagesArray: Array.isArray(snap.imagesArray) && snap.imagesArray.length > 0 ? snap.imagesArray : null,
-                displayOrder: nextOrder
+                displayOrder: nextOrder,
+                createdBy: snap.createdBy || "",
+                createdByRole: snap.createdByRole || "store_manager"
             };
 
             try {
@@ -1912,6 +1976,8 @@
                     const usedAcc = getDailyCount(loggedAdminUsername, "deletedAccounts");
                     const leftAcc = Math.max(0, 2 - usedAcc);
                     mgrBanner.style.display = "block";
+                    mgrBanner.className = leftAcc === 0 ? "daily-limit-banner warn" : "daily-limit-banner";
+                    mgrBanner.innerHTML = `<strong>Exclusão de contas de Repositor hoje:</strong> ${usedAcc}/2 usadas (${leftAcc} restante${leftAcc === 1 ? "" : "s"}).`;
                 } else {
                     mgrBanner.style.display = "none";
                 }
@@ -1954,9 +2020,30 @@
             return ["owner", "stock_assistant", "store_manager"].includes(adminAccessLevel);
         }
 
+        function canEditSpecificProduct(product) {
+            if (!product) return false;
+            if (isCurrentUserBlocked() || isAccountBlockedByAction("edit_remove")) return false;
+            if (adminAccessLevel === "owner") return true;
+
+            const ownerUser = (product.createdBy || "").toLowerCase();
+            const ownerRole = product.createdByRole || "";
+
+            if (adminAccessLevel === "stock_assistant") {
+                return Boolean(ownerUser && ownerUser === loggedAdminUsername);
+            }
+
+            if (adminAccessLevel === "store_manager") {
+                if (ownerUser && ownerUser === loggedAdminUsername) return true;
+                if (ownerRole === "stock_assistant") return true;
+                return false;
+            }
+
+            return false;
+        }
+
         function canEditProducts() {
             if (isCurrentUserBlocked() || isAccountBlockedByAction("edit_remove")) return false;
-            return ["owner", "store_manager"].includes(adminAccessLevel);
+            return ["owner", "store_manager", "stock_assistant"].includes(adminAccessLevel);
         }
 
         function canDeleteProducts() {
@@ -1991,7 +2078,56 @@
             return targetRole === "stock_assistant" && targetUser !== loggedAdminUsername;
         }
 
+        function canManagerBlockMember(member) {
+            if (adminAccessLevel !== "store_manager" || isCurrentUserBlocked() || !member) return false;
+            const targetRole = member.role || "stock_assistant";
+            const targetUser = (member.user || "").toLowerCase();
+            return ["stock_assistant", "attendant"].includes(targetRole) && targetUser !== loggedAdminUsername;
+        }
+
+        function renderUnblockerView() {
+            const section = document.getElementById('unblockerSection');
+            const container = document.getElementById('unblockerAccountsContainer');
+            if (!section || !container) return;
+
+            if (adminAccessLevel !== "unblocker") {
+                section.style.display = "none";
+                return;
+            }
+
+            section.style.display = "block";
+            const blockedEntries = Object.entries(teamMembers).filter(([, m]) => hasAnyAccountLock(m));
+
+            if (blockedEntries.length === 0) {
+                container.innerHTML = '<p style="color:#8a8aa3; font-size:0.86rem;">Não há contas bloqueadas no momento.</p>';
+                return;
+            }
+
+            container.innerHTML = blockedEntries.map(([key, member]) => {
+                const roleName = ROLE_LABELS[member.role] || member.role;
+                const locks = [];
+                if (member.blocked) locks.push("Loguin");
+                if (member.blockAddProduct) locks.push("Postagem");
+                if (member.blockEditRemove) locks.push("Editar/Remover");
+                if (member.blockDeliverOrder) locks.push("Entrega");
+
+                return `
+                    <div class="category-list-item">
+                        <div>
+                            <span style="font-weight:bold; color:var(--neon-blue);">${formatDisplayName(member.user)}</span>
+                            <span class="role-chip">${roleName}</span>
+                            <span class="blocked-chip">Bloqueado: ${locks.join(", ")}</span>
+                        </div>
+                        <button type="button" class="btn-unblock-user" onclick="unblockTeamMember('${key}')">
+                            <i class="fas fa-unlock"></i> Desbloquear com Motivo
+                        </button>
+                    </div>
+                `;
+            }).join('');
+        }
+
         function applyAdminPermissionsToUI() {
+            const mainLayout = document.getElementById('mainAdminLayout');
             const prodCol = document.getElementById('productFormColumn');
             const priceGroup = document.getElementById('prodPriceGroup');
             const stockGroup = document.getElementById('prodStockGroup');
@@ -2002,6 +2138,15 @@
             const ordersCol = document.getElementById('ordersColumn');
             const teamSec = document.getElementById('teamManagementSection');
             const createAccountBlock = document.getElementById('createAccountBlock');
+
+            if (adminAccessLevel === "unblocker") {
+                if (mainLayout) mainLayout.style.display = "none";
+                renderUnblockerView();
+                return;
+            }
+
+            if (mainLayout) mainLayout.style.display = "grid";
+            renderUnblockerView();
 
             if (adminAccessLevel === "owner") {
                 if (prodCol) prodCol.style.display = "block";
@@ -2014,6 +2159,7 @@
                 if (ordersCol) ordersCol.style.display = "block";
                 if (teamSec) teamSec.style.display = "block";
                 if (createAccountBlock) createAccountBlock.style.display = "block";
+                renderCreateAccountLocks();
                 return;
             }
 
@@ -2023,7 +2169,7 @@
                 if (stockGroup) stockGroup.style.display = "block";
                 if (discountGroup) discountGroup.style.display = "none";
                 if (promoGroup) promoGroup.style.display = "none";
-                if (sortableSec) sortableSec.style.display = "none";
+                if (sortableSec) sortableSec.style.display = "block";
                 if (categoriesSec) categoriesSec.style.display = "none";
                 if (ordersCol) ordersCol.style.display = "none";
                 if (teamSec) teamSec.style.display = "none";
@@ -2122,8 +2268,9 @@
                 forceLogoutDueToBlock();
                 return;
             }
-            if (isAdminLoggedIn && (adminAccessLevel === "owner" || adminAccessLevel === "store_manager")) {
-                renderTeamList();
+            if (isAdminLoggedIn) {
+                if (adminAccessLevel === "unblocker") renderUnblockerView();
+                if (adminAccessLevel === "owner" || adminAccessLevel === "store_manager") renderTeamList();
             }
         });
 
@@ -2201,39 +2348,71 @@
         }
 
         function saveMemberLocks(key) {
-            if (adminAccessLevel !== "owner") return;
             const member = teamMembers[key];
             if (!member) return;
 
-            const blockAddProduct = Boolean(document.getElementById(`lockAdd-${key}`)?.checked);
-            const blockEditRemove = Boolean(document.getElementById(`lockEditRemove-${key}`)?.checked);
-            const blockDeliverOrder = Boolean(document.getElementById(`lockDeliver-${key}`)?.checked);
-            const blocked = Boolean(document.getElementById(`lockGeneral-${key}`)?.checked);
+            const targetRole = member.role || "stock_assistant";
 
-            database.ref(`team_members/${key}`).update({
-                blockAddProduct,
-                blockEditRemove,
-                blockDeliverOrder,
-                blocked
-            }).then(() => {
-                const activeLocks = [];
-                if (blockAddProduct) activeLocks.push("postar produto");
-                if (blockEditRemove) activeLocks.push("editar/remover");
-                if (blockDeliverOrder) activeLocks.push("registrar entregue");
-                if (blocked) activeLocks.push("bloqueio geral");
+            if (adminAccessLevel === "owner") {
+                const respLocks = getRoleResponsibilityLocks(targetRole);
+                const payload = {
+                    blockAddProduct: false,
+                    blockEditRemove: false,
+                    blockDeliverOrder: false,
+                    blocked: Boolean(document.getElementById(`lockGeneral-${key}`)?.checked)
+                };
 
-                const summary = activeLocks.length > 0
-                    ? `Atualizou bloqueios de ${formatDisplayName(member.user)}: ${activeLocks.join(", ")}`
-                    : `Removeu todos os bloqueios de ${formatDisplayName(member.user)}`;
-                recordAuditLog(summary, "other");
-                alert(`Bloqueios de ${formatDisplayName(member.user)} salvos!`);
-            });
+                respLocks.forEach(item => {
+                    payload[item.field] = Boolean(document.getElementById(`lockField-${item.field}-${key}`)?.checked);
+                });
+
+                database.ref(`team_members/${key}`).update(payload).then(() => {
+                    const activeLocks = [];
+                    if (payload.blockAddProduct) activeLocks.push("postagem");
+                    if (payload.blockEditRemove) activeLocks.push("editar/remover");
+                    if (payload.blockDeliverOrder) activeLocks.push("entrega");
+                    if (payload.blocked) activeLocks.push("loguin");
+
+                    const summary = activeLocks.length > 0
+                        ? `Atualizou bloqueios de ${formatDisplayName(member.user)}: ${activeLocks.join(", ")}`
+                        : `Removeu todos os bloqueios de ${formatDisplayName(member.user)}`;
+                    recordAuditLog(summary, "other");
+                    alert(`Bloqueios de ${formatDisplayName(member.user)} salvos!`);
+                });
+                return;
+            }
+
+            if (adminAccessLevel === "store_manager") {
+                if (!canManagerBlockMember(member)) {
+                    alert("O Gerente só pode bloquear contas de Repositor e Entregador.");
+                    return;
+                }
+
+                const respLocks = getRoleResponsibilityLocks(targetRole);
+                const payload = {};
+                respLocks.forEach(item => {
+                    payload[item.field] = Boolean(document.getElementById(`mgrLockField-${item.field}-${key}`)?.checked);
+                });
+
+                database.ref(`team_members/${key}`).update(payload).then(() => {
+                    const activeLocks = [];
+                    if (payload.blockAddProduct) activeLocks.push("postagem");
+                    if (payload.blockEditRemove) activeLocks.push("editar/remover");
+                    if (payload.blockDeliverOrder) activeLocks.push("entrega");
+
+                    const summary = activeLocks.length > 0
+                        ? `Gerente atualizou bloqueios de ${formatDisplayName(member.user)}: ${activeLocks.join(", ")}`
+                        : `Gerente removeu bloqueios de ${formatDisplayName(member.user)}`;
+                    recordAuditLog(summary, "other");
+                    alert(`Bloqueios de ${formatDisplayName(member.user)} salvos!`);
+                });
+            }
         }
 
         function unblockTeamMember(key) {
-            if (adminAccessLevel !== "owner") return;
+            if (!["owner", "unblocker"].includes(adminAccessLevel)) return;
             const member = teamMembers[key];
-            const targetName = member ? formatDisplayName(member.user) : "este gerente";
+            const targetName = member ? formatDisplayName(member.user) : "esta conta";
 
             if (!confirm(`Tem certeza que deseja desbloquear a conta de ${targetName}?`)) {
                 return;
@@ -2456,7 +2635,7 @@
                     const stockAlertHtml = isOutOfStock
                         ? `<div class="product-out-label"><i class="fas fa-box-open"></i> Esgotado</div>`
                         : (isLowStock
-                            ? `<div class="product-low-stock-label"><i class="fas fa-fire"></i> Últimas unidades!</div>`
+                            ? `<div class="product-low-stock-label"><i class="fas fa-fire"></i> Últimas unidades! Está acabando</div>`
                             : ``);
 
                     const buyBtnHtml = isOutOfStock
@@ -2554,7 +2733,6 @@
             }
 
             const allowStock = canManageStock();
-            const allowEdit = canEditProducts();
             const allowDelete = canDeleteProducts();
             const allowDrag = adminAccessLevel === "owner" && !query;
 
@@ -2563,6 +2741,7 @@
                 const disc = product.discount > 0 ? ` (-${product.discount}%)` : '';
                 const stockCount = getProductStock(product);
                 const stockClass = stockCount <= 0 ? 'stock-badge zero' : 'stock-badge';
+                const allowEditThis = canEditSpecificProduct(product);
 
                 const stockBadgeHtml = allowStock
                     ? `<span class="${stockClass}">Estoque: ${stockCount}</span>`
@@ -2577,7 +2756,7 @@
                     `
                     : ``;
 
-                const editBtnHtml = allowEdit
+                const editBtnHtml = allowEditThis
                     ? `<button type="button" class="btn-edit" onclick="loadEditProduct('${product.id_fb}')" title="Editar"><i class="fas fa-edit"></i></button>`
                     : ``;
 
@@ -2787,13 +2966,21 @@
 
         function updateTeamMemberRole(key, newRole) {
             if (adminAccessLevel !== "owner") return;
-            if (!["stock_assistant", "attendant", "store_manager"].includes(newRole)) return;
+            if (!["stock_assistant", "attendant", "store_manager", "unblocker"].includes(newRole)) return;
 
             const member = teamMembers[key];
             const targetName = member ? formatDisplayName(member.user) : "conta";
 
-            database.ref(`team_members/${key}`).update({ role: newRole }).then(() => {
+            const resetLocks = {
+                role: newRole,
+                blockAddProduct: false,
+                blockEditRemove: false,
+                blockDeliverOrder: false
+            };
+
+            database.ref(`team_members/${key}`).update(resetLocks).then(() => {
                 recordAuditLog(`Alterou o cargo de ${targetName} para ${ROLE_LABELS[newRole]}`, "other");
+                renderTeamList();
                 alert(`Nível atualizado para: ${ROLE_LABELS[newRole]}.`);
             });
         }
@@ -2818,11 +3005,9 @@
                 const roleKey = member.role || "stock_assistant";
                 const roleName = ROLE_LABELS[roleKey] || ROLE_LABELS.stock_assistant;
                 const isBlocked = Boolean(member.blocked);
-                const lockAdd = Boolean(member.blockAddProduct);
-                const lockEditRemove = Boolean(member.blockEditRemove);
-                const lockDeliver = Boolean(member.blockDeliverOrder);
+                const hasLocks = hasAnyAccountLock(member);
 
-                const blockedBadgeHtml = isBlocked
+                const blockedBadgeHtml = hasLocks
                     ? `<span class="blocked-chip">Bloqueado</span>`
                     : ``;
 
@@ -2836,35 +3021,57 @@
                             <option value="stock_assistant" ${roleKey === "stock_assistant" ? "selected" : ""}>Repositor</option>
                             <option value="attendant" ${roleKey === "attendant" ? "selected" : ""}>Entregador</option>
                             <option value="store_manager" ${roleKey === "store_manager" ? "selected" : ""}>Gerente</option>
+                            <option value="unblocker" ${roleKey === "unblocker" ? "selected" : ""}>Desbloqueador</option>
                         </select>
                     `
                     : ``;
 
-                const lockControlsHtml = isOwner
-                    ? `
+                let lockControlsHtml = "";
+                if (isOwner) {
+                    const respLocks = getRoleResponsibilityLocks(roleKey);
+                    let checksHtml = "";
+                    respLocks.forEach(item => {
+                        const checkedAttr = member[item.field] ? "checked" : "";
+                        checksHtml += `
+                            <label class="account-lock-check">
+                                <input type="checkbox" id="lockField-${item.field}-${key}" ${checkedAttr}>
+                                ${item.label}
+                            </label>
+                        `;
+                    });
+
+                    lockControlsHtml = `
                         <div class="account-lock-panel">
-                            <label class="account-lock-check">
-                                <input type="checkbox" id="lockAdd-${key}" ${lockAdd ? "checked" : ""}>
-                                Bloquear Postagem
-                            </label>
-                            <label class="account-lock-check">
-                                <input type="checkbox" id="lockEditRemove-${key}" ${lockEditRemove ? "checked" : ""}>
-                                Bloquear Editar/Remover
-                            </label>
-                            <label class="account-lock-check">
-                                <input type="checkbox" id="lockDeliver-${key}" ${lockDeliver ? "checked" : ""}>
-                                Bloquear Entrega
-                            </label>
+                            ${checksHtml}
                             <label class="account-lock-check">
                                 <input type="checkbox" id="lockGeneral-${key}" ${isBlocked ? "checked" : ""}>
                                 Bloquear Loguin
                             </label>
                             <button type="button" class="btn-save-locks" onclick="saveMemberLocks('${key}')">Salvar Bloqueios</button>
                         </div>
-                    `
-                    : ``;
+                    `;
+                } else if (isManager && canManagerBlockMember(member)) {
+                    const respLocks = getRoleResponsibilityLocks(roleKey);
+                    let checksHtml = "";
+                    respLocks.forEach(item => {
+                        const checkedAttr = member[item.field] ? "checked" : "";
+                        checksHtml += `
+                            <label class="account-lock-check">
+                                <input type="checkbox" id="mgrLockField-${item.field}-${key}" ${checkedAttr}>
+                                ${item.label}
+                            </label>
+                        `;
+                    });
 
-                const unblockBtnHtml = (isOwner && isBlocked)
+                    lockControlsHtml = `
+                        <div class="account-lock-panel">
+                            ${checksHtml}
+                            <button type="button" class="btn-save-locks" onclick="saveMemberLocks('${key}')">Salvar Bloqueios</button>
+                        </div>
+                    `;
+                }
+
+                const unblockBtnHtml = (isOwner && hasLocks)
                     ? `<button type="button" class="btn-unblock-user" onclick="unblockTeamMember('${key}')"><i class="fas fa-unlock"></i> Desbloquear</button>`
                     : ``;
 
@@ -2921,20 +3128,30 @@
                 return;
             }
 
+            const respLocks = getRoleResponsibilityLocks(role);
+            const lockData = {
+                blockAddProduct: false,
+                blockEditRemove: false,
+                blockDeliverOrder: false,
+                blocked: Boolean(document.getElementById('createLock-blocked')?.checked)
+            };
+
+            respLocks.forEach(item => {
+                lockData[item.field] = Boolean(document.getElementById(`createLock-${item.field}`)?.checked);
+            });
+
             database.ref('team_members').push({
                 user: username,
                 pass: password,
                 role: role,
-                blocked: false,
-                blockAddProduct: false,
-                blockEditRemove: false,
-                blockDeliverOrder: false
+                ...lockData
             }).then(() => {
                 recordAuditLog(`Criou conta admin "${formatDisplayName(username)}" (${ROLE_LABELS[role] || role})`, "added");
                 alert(`Acesso para ${formatDisplayName(username)} criado com sucesso!`);
                 userField.value = "";
                 passField.value = "";
                 if (roleField) roleField.value = "stock_assistant";
+                renderCreateAccountLocks();
             });
         }
 
@@ -3076,12 +3293,13 @@
         }
 
         function loadEditProduct(idFb) {
-            if (!canEditProducts()) {
-                alert("Você não tem permissão ou editar produtos está bloqueado na sua conta.");
-                return;
-            }
             const product = products.find(p => p.id_fb === idFb);
             if (!product) return;
+
+            if (!canEditSpecificProduct(product)) {
+                alert("Você não tem permissão para editar este produto.");
+                return;
+            }
 
             document.getElementById('editProductId').value = idFb;
             document.getElementById('prodName').value = product.name;
@@ -3118,9 +3336,10 @@
 
                 const idFb = document.getElementById('editProductId').value;
                 const isEditing = Boolean(idFb && idFb.trim() !== "");
+                const existingProd = isEditing ? products.find(p => p.id_fb === idFb) : null;
 
-                if (isEditing && !canEditProducts()) {
-                    alert("Você não tem permissão ou editar produtos está bloqueado na sua conta.");
+                if (isEditing && !canEditSpecificProduct(existingProd)) {
+                    alert("Você não tem permissão para editar este produto.");
                     return;
                 }
 
@@ -3149,7 +3368,6 @@
                 if (!category) category = "Geral";
 
                 if (isEditing) {
-                    const existingProd = products.find(p => p.id_fb === idFb);
                     const finalStock = canManageStock() ? stock : getProductStock(existingProd);
                     const finalDiscount = canEditPricesAndPromos() ? discount : (existingProd ? (parseInt(existingProd.discount) || 0) : 0);
                     const finalPromoEnd = canEditPricesAndPromos() ? (promoEnd ? promoEnd : null) : (existingProd ? (existingProd.promoEnd || null) : null);
@@ -3195,7 +3413,9 @@
                         desc: desc,
                         category: category,
                         imagesArray: convertedImagesBase64.length > 0 ? convertedImagesBase64 : null,
-                        displayOrder: nextOrder
+                        displayOrder: nextOrder,
+                        createdBy: loggedAdminUsername,
+                        createdByRole: adminAccessLevel
                     };
                     
                     await database.ref('products').push(productPayload);
@@ -3287,7 +3507,9 @@
                     promoEnd: prod.promoEnd || null,
                     desc: prod.desc || "",
                     category: prodCat,
-                    imagesArray: Array.isArray(prod.imagesArray) ? prod.imagesArray : null
+                    imagesArray: Array.isArray(prod.imagesArray) ? prod.imagesArray : null,
+                    createdBy: prod.createdBy || "",
+                    createdByRole: prod.createdByRole || "store_manager"
                 } : null;
 
                 database.ref(`products/${idFb}`).remove().then(() => {
@@ -3527,6 +3749,7 @@
             }
         }
 
+        renderCreateAccountLocks();
         document.addEventListener('contextmenu', e => e.preventDefault());
     </script>
 </body>
