@@ -2845,19 +2845,19 @@
                         <div class="account-lock-panel">
                             <label class="account-lock-check">
                                 <input type="checkbox" id="lockAdd-${key}" ${lockAdd ? "checked" : ""}>
-                                Bloquear postar produto
+                                Bloquear Postagem
                             </label>
                             <label class="account-lock-check">
                                 <input type="checkbox" id="lockEditRemove-${key}" ${lockEditRemove ? "checked" : ""}>
-                                Bloquear editar / remover
+                                Bloquear Editar/Remover
                             </label>
                             <label class="account-lock-check">
                                 <input type="checkbox" id="lockDeliver-${key}" ${lockDeliver ? "checked" : ""}>
-                                Bloquear registrar entregue
+                                Bloquear Entrega
                             </label>
                             <label class="account-lock-check">
                                 <input type="checkbox" id="lockGeneral-${key}" ${isBlocked ? "checked" : ""}>
-                                Bloquear geral (impede login)
+                                Bloquar Loguin
                             </label>
                             <button type="button" class="btn-save-locks" onclick="saveMemberLocks('${key}')">Salvar Bloqueios</button>
                         </div>
