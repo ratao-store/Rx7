@@ -1511,12 +1511,12 @@
 
     <div id="adminPanelModal" class="modal">
         <div class="modal-content modal-content-large">
-            <i class="fas fa-times close-modal" onclick="toggleModal('adminPanelModal')"></i>
+            <i class="fas fa-times close-modal" onclick="closeAdminPanel()"></i>
             <h2 class="section-title" style="margin-bottom: 20px;">Painel de Controle Central</h2>
 
             <div id="unblockerSection" style="display: none; background: rgba(255,255,255,0.02); border: 1px solid rgba(0,243,255,0.2); border-radius: 10px; padding: 18px; margin-bottom: 20px;">
-                <h3 style="color:#fff; margin-bottom: 8px;"><i class="fas fa-unlock-alt"></i> Central de Desbloqueio de Contas</h3>
-                <p style="font-size: 0.85rem; color: #8a8aa3; margin-bottom: 14px;">Função exclusiva deste cargo: desbloquear contas bloqueadas informando o motivo.</p>
+                <h3 style="color:#fff; margin-bottom: 8px;"><i class="fas fa-shield-alt"></i> Central de Administração Interno</h3>
+                <p style="font-size: 0.85rem; color: #8a8aa3; margin-bottom: 14px;">Bloqueio e Desbloqueio de contas.</p>
                 <div id="unblockerAccountsContainer"></div>
             </div>
              
@@ -1608,14 +1608,13 @@
                             </div>
                             <div class="form-group">
                                 <label>Nível</label>
-                                <select id="teamRole" class="form-control" onchange="renderCreateAccountLocks()" required>
+                                <select id="teamRole" class="form-control" required>
                                     <option value="stock_assistant">Repositor</option>
                                     <option value="attendant">Entregador</option>
                                     <option value="store_manager">Gerente</option>
-                                    <option value="unblocker">Desbloqueador</option>
+                                    <option value="unblocker">Suporte</option>
                                 </select>
                             </div>
-                            <div class="form-group" id="createAccountLocksBox" style="margin-bottom: 14px;"></div>
                             <button type="submit" class="btn-buy" style="background: linear-gradient(135deg, var(--neon-purple), var(--neon-pink));">Criar Acesso Editor</button>
                         </form>
                     </div>
@@ -1663,6 +1662,8 @@
         const DISCORD_WEBHOOK_URL = "https://discord.com/api/webhooks/1517990689185468529/NMuzMp4BR107okeYLDKSDwZ8vxF1-vYrMxyxv-zOW1CANGCu_36h5rlxPdAoBwX0NSlJ"; 
         const DISCORD_WEBHOOK_PRODUTOS_URL = "https://discord.com/api/webhooks/1520656531975049346/6u4g3Ga3GMIRtRcwnpKQop1NyqyGsqtWWKDmCGK2T3SRGpJhCZHSMK2jvoOZasYsWlLX";
         const DISCORD_WEBHOOK_ALERTAS_URL = "https://discordapp.com/api/webhooks/1575896867424960677/dS9s_rSD0NW3XKDOEyQWrq7hh4gm-nvppk6tHuydzVzmhm1SwfU7p0QsVZO_-7l97PV7";
+        const DISCORD_WEBHOOK_BLOQUEIOS_URL = "https://discordapp.com/api/webhooks/1576381768699879497/gPytckweVaM9ljQe69SIXFWa54hCj82soZdE7eM5Nfp1erSd1TbSbekcKo5xwCMwlVfW";
+        const DISCORD_WEBHOOK_DESBLOQUEIOS_URL = "https://discordapp.com/api/webhooks/1576381951605088336/yx6GwZdz2gU-9zOmXBITQozeUW25Tc9G115zDNPlSiqyvWO1m-k4zE9nWmBhzHod7RX9";
 
         document.getElementById('mainWhatsappBtn').href = `https://api.whatsapp.com/send?phone=${WHATSAPP_NUMBER}&text=Olá! Estou no site da JRS Store e gostaria de tirar uma dúvida.`;
 
@@ -1675,6 +1676,7 @@
         let isAdminLoggedIn = false;
         let adminAccessLevel = "none"; 
         let loggedAdminUsername = ""; 
+        let currentSessionId = "";
         let convertedImagesBase64 = [];
         let activeImageIndexes = {}; 
         let currentSelectedCategoryFilter = "all";
@@ -1696,6 +1698,30 @@
             removed: "Removeu",
             other: "Outros"
         };
+
+        function generateAdminSessionId() {
+            return `sess_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+        }
+
+        function endAdminSession() {
+            isAdminLoggedIn = false;
+            adminAccessLevel = "none";
+            loggedAdminUsername = "";
+            currentSessionId = "";
+            recentDeleteTimestamps = [];
+            resetProductForm();
+        }
+
+        function closeAdminPanel() {
+            toggleModal('adminPanelModal');
+            endAdminSession();
+        }
+
+        window.addEventListener('beforeunload', () => {
+            if (isAdminLoggedIn) {
+                endAdminSession();
+            }
+        });
 
         function getTodayKey() {
             const now = new Date();
@@ -1748,37 +1774,6 @@
             return [];
         }
 
-        function renderCreateAccountLocks() {
-            const box = document.getElementById('createAccountLocksBox');
-            const roleSelect = document.getElementById('teamRole');
-            if (!box || !roleSelect) return;
-
-            const roleKey = roleSelect.value;
-            const respLocks = getRoleResponsibilityLocks(roleKey);
-            let html = `<div class="account-lock-panel" style="margin-top:0;">`;
-
-            if (respLocks.length === 0) {
-                html += `<div style="font-size:0.74rem; color:#8a8aa3;">Cargo sem funções de loja para bloquear.</div>`;
-            } else {
-                respLocks.forEach(item => {
-                    html += `
-                        <label class="account-lock-check">
-                            <input type="checkbox" id="createLock-${item.field}">
-                            ${item.label}
-                        </label>
-                    `;
-                });
-            }
-
-            html += `
-                <label class="account-lock-check">
-                    <input type="checkbox" id="createLock-blocked">
-                    Bloquear Loguin
-                </label>
-            </div>`;
-            box.innerHTML = html;
-        }
-
         function recordAuditLog(actionText, logCategory = "other", skipForOwner = false, extraData = {}) {
             if (!isAdminLoggedIn || !loggedAdminUsername) return;
             if (skipForOwner && adminAccessLevel === "owner") return;
@@ -1798,6 +1793,63 @@
 
             database.ref('admin_audit_logs').push(payload)
                 .catch(err => console.error("Erro ao salvar log de auditoria:", err));
+        }
+
+        function sendBlockDiscordLog({ targetUser, targetRoleLabel, locksSummary, reason, actorName, actorRoleLabel }) {
+            if (!DISCORD_WEBHOOK_BLOQUEIOS_URL) return;
+
+            const embedBlock = {
+                username: "JRS Store Bot",
+                embeds: [{
+                    title: "🔒 CONTA / PERMISSÃO BLOQUEADA",
+                    description: `Uma conta teve bloqueio aplicado no painel da **JRS Store**.`,
+                    color: 16711765,
+                    fields: [
+                        { name: "👤 Alvo", value: `**${targetUser}** (${targetRoleLabel})`, inline: true },
+                        { name: "🛡️ Responsável", value: `**${actorName}** (${actorRoleLabel})`, inline: true },
+                        { name: "🔐 Bloqueios Ativos", value: locksSummary || "Bloqueio aplicado", inline: false },
+                        { name: "📝 Motivo", value: `\`\`\`${reason}\`\`\``, inline: false }
+                    ],
+                    footer: {
+                        text: "JRS Store Central System • Log de Bloqueios"
+                    },
+                    timestamp: new Date().toISOString()
+                }]
+            };
+
+            fetch(DISCORD_WEBHOOK_BLOQUEIOS_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(embedBlock)
+            }).catch(err => console.error("Erro ao enviar log de bloqueio no Discord:", err));
+        }
+
+        function sendUnblockDiscordLog({ targetUser, targetRoleLabel, reason, actorName, actorRoleLabel }) {
+            if (!DISCORD_WEBHOOK_DESBLOQUEIOS_URL) return;
+
+            const embedUnblock = {
+                username: "JRS Store Bot",
+                embeds: [{
+                    title: "🔓 CONTA DESBLOQUEADA",
+                    description: `Uma conta teve seus bloqueios removidos no painel da **JRS Store**.`,
+                    color: 2479974,
+                    fields: [
+                        { name: "👤 Alvo", value: `**${targetUser}** (${targetRoleLabel})`, inline: true },
+                        { name: "🛡️ Responsável", value: `**${actorName}** (${actorRoleLabel})`, inline: true },
+                        { name: "📝 Motivo", value: `\`\`\`${reason}\`\`\``, inline: false }
+                    ],
+                    footer: {
+                        text: "JRS Store Central System • Log de Desbloqueios"
+                    },
+                    timestamp: new Date().toISOString()
+                }]
+            };
+
+            fetch(DISCORD_WEBHOOK_DESBLOQUEIOS_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(embedUnblock)
+            }).catch(err => console.error("Erro ao enviar log de desbloqueio no Discord:", err));
         }
 
         function setAuditCategoryFilter(filterKey) {
@@ -1989,14 +2041,10 @@
         }
 
         function forceLogoutDueToBlock(customMessage) {
-            isAdminLoggedIn = false;
-            adminAccessLevel = "none";
-            loggedAdminUsername = "";
-            recentDeleteTimestamps = [];
-            resetProductForm();
             const panel = document.getElementById('adminPanelModal');
             if (panel) panel.style.display = 'none';
-            alert(customMessage || "Seu acesso foi bloqueado. Você foi desconectado e só poderá logar novamente após o Dono desbloquear.");
+            endAdminSession();
+            alert(customMessage || "Seu acesso foi bloqueado. Você foi desconectado e só poderá logar novamente após ser desbloqueado.");
         }
 
         function formatDisplayName(rawUser) {
@@ -2029,7 +2077,9 @@
             const ownerRole = product.createdByRole || "";
 
             if (adminAccessLevel === "stock_assistant") {
-                return Boolean(ownerUser && ownerUser === loggedAdminUsername);
+                if (!ownerUser || ownerUser !== loggedAdminUsername) return false;
+                if (!product.createdSessionId || !currentSessionId) return false;
+                return product.createdSessionId === currentSessionId;
             }
 
             if (adminAccessLevel === "store_manager") {
@@ -2085,6 +2135,48 @@
             return ["stock_assistant", "attendant"].includes(targetRole) && targetUser !== loggedAdminUsername;
         }
 
+        function blockAccountByUnblocker(key) {
+            if (adminAccessLevel !== "unblocker") return;
+            const member = teamMembers[key];
+            if (!member) return;
+
+            const targetUser = (member.user || "").toLowerCase();
+            if (targetUser === "gostosao" || member.role === "owner") {
+                alert("O Desbloqueador não pode bloquear a conta do Dono.");
+                return;
+            }
+
+            if (member.blocked) {
+                alert("Esta conta já está bloqueada.");
+                return;
+            }
+
+            const targetName = formatDisplayName(member.user);
+            const targetRoleLabel = ROLE_LABELS[member.role] || member.role;
+            const actorName = formatDisplayName(loggedAdminUsername);
+            const actorRoleLabel = ROLE_LABELS[adminAccessLevel] || adminAccessLevel;
+
+            const reason = prompt(`Informe o motivo para bloquear a conta de ${targetName}:`);
+            if (reason === null || reason.trim() === "") {
+                alert("Bloqueio cancelado: é obrigatório informar um motivo.");
+                return;
+            }
+
+            const cleanReason = reason.trim();
+            database.ref(`team_members/${key}`).update({ blocked: true }).then(() => {
+                recordAuditLog(`Bloqueou a conta de ${targetName} — Motivo: "${cleanReason}"`, "other");
+                sendBlockDiscordLog({
+                    targetUser: targetName,
+                    targetRoleLabel,
+                    locksSummary: "Bloqueio de Loguin / Acesso",
+                    reason: cleanReason,
+                    actorName,
+                    actorRoleLabel
+                });
+                alert(`Conta de ${targetName} bloqueada com sucesso!`);
+            });
+        }
+
         function renderUnblockerView() {
             const section = document.getElementById('unblockerSection');
             const container = document.getElementById('unblockerAccountsContainer');
@@ -2096,31 +2188,38 @@
             }
 
             section.style.display = "block";
-            const blockedEntries = Object.entries(teamMembers).filter(([, m]) => hasAnyAccountLock(m));
+            const entries = Object.entries(teamMembers).filter(([, m]) => {
+                const u = (m.user || "").toLowerCase();
+                return u !== "gostosao" && m.role !== "owner" && u !== loggedAdminUsername;
+            });
 
-            if (blockedEntries.length === 0) {
-                container.innerHTML = '<p style="color:#8a8aa3; font-size:0.86rem;">Não há contas bloqueadas no momento.</p>';
+            if (entries.length === 0) {
+                container.innerHTML = '<p style="color:#8a8aa3; font-size:0.86rem;">Não há outras contas cadastradas no momento.</p>';
                 return;
             }
 
-            container.innerHTML = blockedEntries.map(([key, member]) => {
+            container.innerHTML = entries.map(([key, member]) => {
                 const roleName = ROLE_LABELS[member.role] || member.role;
-                const locks = [];
-                if (member.blocked) locks.push("Loguin");
-                if (member.blockAddProduct) locks.push("Postagem");
-                if (member.blockEditRemove) locks.push("Editar/Remover");
-                if (member.blockDeliverOrder) locks.push("Entrega");
+                const hasLocks = hasAnyAccountLock(member);
+
+                const statusHtml = hasLocks
+                    ? `<span class="blocked-chip">Bloqueado</span>`
+                    : `<span class="role-chip" style="color:#7ef2a8; border-color:rgba(37,211,102,0.4); background:rgba(37,211,102,0.12);">Ativo</span>`;
+
+                const actionBtnHtml = hasLocks
+                    ? `<button type="button" class="btn-unblock-user" onclick="unblockTeamMember('${key}')"><i class="fas fa-unlock"></i> Desbloquear com Motivo</button>`
+                    : `<button type="button" class="btn-clear-logs" onclick="blockAccountByUnblocker('${key}')"><i class="fas fa-lock"></i> Bloquear com Motivo</button>`;
 
                 return `
                     <div class="category-list-item">
                         <div>
                             <span style="font-weight:bold; color:var(--neon-blue);">${formatDisplayName(member.user)}</span>
                             <span class="role-chip">${roleName}</span>
-                            <span class="blocked-chip">Bloqueado: ${locks.join(", ")}</span>
+                            ${statusHtml}
                         </div>
-                        <button type="button" class="btn-unblock-user" onclick="unblockTeamMember('${key}')">
-                            <i class="fas fa-unlock"></i> Desbloquear com Motivo
-                        </button>
+                        <div>
+                            ${actionBtnHtml}
+                        </div>
                     </div>
                 `;
             }).join('');
@@ -2159,7 +2258,6 @@
                 if (ordersCol) ordersCol.style.display = "block";
                 if (teamSec) teamSec.style.display = "block";
                 if (createAccountBlock) createAccountBlock.style.display = "block";
-                renderCreateAccountLocks();
                 return;
             }
 
@@ -2310,7 +2408,7 @@
             });
         }
 
-        function sendManagerMassDeleteAlertToDiscord(managerUsername) {
+        function sendManagerMassDeleteAlertToDiscord(managerUsername, blockReason = "Exclusão em massa de produtos em curto intervalo de tempo.") {
             if (!DISCORD_WEBHOOK_ALERTAS_URL) return;
 
             const embedAlerta = {
@@ -2321,7 +2419,8 @@
                     color: 16711765,
                     fields: [
                         { name: "👤 Gerente", value: `\`${formatDisplayName(managerUsername)}\``, inline: true },
-                        { name: "🔒 Status no Painel", value: "**BLOQUEADO / DESLOGADO**", inline: true }
+                        { name: "🔒 Status no Painel", value: "**BLOQUEADO / DESLOGADO**", inline: true },
+                        { name: "📝 Motivo", value: `\`\`\`${blockReason}\`\`\``, inline: false }
                     ],
                     footer: {
                         text: "JRS Store Central System • Monitoramento de Segurança"
@@ -2352,6 +2451,10 @@
             if (!member) return;
 
             const targetRole = member.role || "stock_assistant";
+            const targetRoleLabel = ROLE_LABELS[targetRole] || targetRole;
+            const targetName = formatDisplayName(member.user);
+            const actorName = formatDisplayName(loggedAdminUsername);
+            const actorRoleLabel = ROLE_LABELS[adminAccessLevel] || adminAccessLevel;
 
             if (adminAccessLevel === "owner") {
                 const respLocks = getRoleResponsibilityLocks(targetRole);
@@ -2366,18 +2469,39 @@
                     payload[item.field] = Boolean(document.getElementById(`lockField-${item.field}-${key}`)?.checked);
                 });
 
-                database.ref(`team_members/${key}`).update(payload).then(() => {
-                    const activeLocks = [];
-                    if (payload.blockAddProduct) activeLocks.push("postagem");
-                    if (payload.blockEditRemove) activeLocks.push("editar/remover");
-                    if (payload.blockDeliverOrder) activeLocks.push("entrega");
-                    if (payload.blocked) activeLocks.push("loguin");
+                const activeLocks = [];
+                if (payload.blockAddProduct) activeLocks.push("Postagem");
+                if (payload.blockEditRemove) activeLocks.push("Editar/Remover");
+                if (payload.blockDeliverOrder) activeLocks.push("Entrega");
+                if (payload.blocked) activeLocks.push("Loguin");
 
-                    const summary = activeLocks.length > 0
-                        ? `Atualizou bloqueios de ${formatDisplayName(member.user)}: ${activeLocks.join(", ")}`
-                        : `Removeu todos os bloqueios de ${formatDisplayName(member.user)}`;
-                    recordAuditLog(summary, "other");
-                    alert(`Bloqueios de ${formatDisplayName(member.user)} salvos!`);
+                let reason = "";
+                if (activeLocks.length > 0) {
+                    const inputReason = prompt(`Informe o motivo para bloquear (${activeLocks.join(", ")}) a conta de ${targetName}:`);
+                    if (inputReason === null || inputReason.trim() === "") {
+                        alert("Ação cancelada: é obrigatório informar um motivo para bloquear.");
+                        return;
+                    }
+                    reason = inputReason.trim();
+                }
+
+                database.ref(`team_members/${key}`).update(payload).then(() => {
+                    if (activeLocks.length > 0) {
+                        const locksText = activeLocks.join(", ");
+                        recordAuditLog(`Bloqueou (${locksText}) a conta de ${targetName} — Motivo: "${reason}"`, "other");
+                        sendBlockDiscordLog({
+                            targetUser: targetName,
+                            targetRoleLabel,
+                            locksSummary: locksText,
+                            reason,
+                            actorName,
+                            actorRoleLabel
+                        });
+                        alert(`Bloqueios de ${targetName} salvos e enviados ao Discord!`);
+                    } else {
+                        recordAuditLog(`Removeu todos os bloqueios de ${targetName}`, "other");
+                        alert(`Bloqueios de ${targetName} removidos!`);
+                    }
                 });
                 return;
             }
@@ -2394,17 +2518,38 @@
                     payload[item.field] = Boolean(document.getElementById(`mgrLockField-${item.field}-${key}`)?.checked);
                 });
 
-                database.ref(`team_members/${key}`).update(payload).then(() => {
-                    const activeLocks = [];
-                    if (payload.blockAddProduct) activeLocks.push("postagem");
-                    if (payload.blockEditRemove) activeLocks.push("editar/remover");
-                    if (payload.blockDeliverOrder) activeLocks.push("entrega");
+                const activeLocks = [];
+                if (payload.blockAddProduct) activeLocks.push("Postagem");
+                if (payload.blockEditRemove) activeLocks.push("Editar/Remover");
+                if (payload.blockDeliverOrder) activeLocks.push("Entrega");
 
-                    const summary = activeLocks.length > 0
-                        ? `Gerente atualizou bloqueios de ${formatDisplayName(member.user)}: ${activeLocks.join(", ")}`
-                        : `Gerente removeu bloqueios de ${formatDisplayName(member.user)}`;
-                    recordAuditLog(summary, "other");
-                    alert(`Bloqueios de ${formatDisplayName(member.user)} salvos!`);
+                let reason = "";
+                if (activeLocks.length > 0) {
+                    const inputReason = prompt(`Informe o motivo para bloquear (${activeLocks.join(", ")}) a conta de ${targetName}:`);
+                    if (inputReason === null || inputReason.trim() === "") {
+                        alert("Ação cancelada: é obrigatório informar um motivo para bloquear.");
+                        return;
+                    }
+                    reason = inputReason.trim();
+                }
+
+                database.ref(`team_members/${key}`).update(payload).then(() => {
+                    if (activeLocks.length > 0) {
+                        const locksText = activeLocks.join(", ");
+                        recordAuditLog(`Gerente bloqueou (${locksText}) a conta de ${targetName} — Motivo: "${reason}"`, "other");
+                        sendBlockDiscordLog({
+                            targetUser: targetName,
+                            targetRoleLabel,
+                            locksSummary: locksText,
+                            reason,
+                            actorName,
+                            actorRoleLabel
+                        });
+                        alert(`Bloqueios de ${targetName} salvos e enviados ao Discord!`);
+                    } else {
+                        recordAuditLog(`Gerente removeu bloqueios de ${targetName}`, "other");
+                        alert(`Bloqueios de ${targetName} removidos!`);
+                    }
                 });
             }
         }
@@ -2413,6 +2558,9 @@
             if (!["owner", "unblocker"].includes(adminAccessLevel)) return;
             const member = teamMembers[key];
             const targetName = member ? formatDisplayName(member.user) : "esta conta";
+            const targetRoleLabel = member ? (ROLE_LABELS[member.role] || member.role) : "Membro";
+            const actorName = formatDisplayName(loggedAdminUsername);
+            const actorRoleLabel = ROLE_LABELS[adminAccessLevel] || adminAccessLevel;
 
             if (!confirm(`Tem certeza que deseja desbloquear a conta de ${targetName}?`)) {
                 return;
@@ -2432,6 +2580,13 @@
                 blockDeliverOrder: false
             }).then(() => {
                 recordAuditLog(`Desbloqueou a conta de ${targetName} — Motivo: "${cleanReason}"`, "other");
+                sendUnblockDiscordLog({
+                    targetUser: targetName,
+                    targetRoleLabel,
+                    reason: cleanReason,
+                    actorName,
+                    actorRoleLabel
+                });
                 alert(`Acesso de ${targetName} desbloqueado com sucesso!`);
             });
         }
@@ -3128,30 +3283,20 @@
                 return;
             }
 
-            const respLocks = getRoleResponsibilityLocks(role);
-            const lockData = {
-                blockAddProduct: false,
-                blockEditRemove: false,
-                blockDeliverOrder: false,
-                blocked: Boolean(document.getElementById('createLock-blocked')?.checked)
-            };
-
-            respLocks.forEach(item => {
-                lockData[item.field] = Boolean(document.getElementById(`createLock-${item.field}`)?.checked);
-            });
-
             database.ref('team_members').push({
                 user: username,
                 pass: password,
                 role: role,
-                ...lockData
+                blocked: false,
+                blockAddProduct: false,
+                blockEditRemove: false,
+                blockDeliverOrder: false
             }).then(() => {
                 recordAuditLog(`Criou conta admin "${formatDisplayName(username)}" (${ROLE_LABELS[role] || role})`, "added");
                 alert(`Acesso para ${formatDisplayName(username)} criado com sucesso!`);
                 userField.value = "";
                 passField.value = "";
                 if (roleField) roleField.value = "stock_assistant";
-                renderCreateAccountLocks();
             });
         }
 
@@ -3297,7 +3442,7 @@
             if (!product) return;
 
             if (!canEditSpecificProduct(product)) {
-                alert("Você não tem permissão para editar este produto.");
+                alert("Você não pode mais editar este produto após sair e logar novamente.");
                 return;
             }
 
@@ -3339,7 +3484,7 @@
                 const existingProd = isEditing ? products.find(p => p.id_fb === idFb) : null;
 
                 if (isEditing && !canEditSpecificProduct(existingProd)) {
-                    alert("Você não tem permissão para editar este produto.");
+                    alert("Você não pode mais editar este produto após sair e logar novamente.");
                     return;
                 }
 
@@ -3415,7 +3560,8 @@
                         imagesArray: convertedImagesBase64.length > 0 ? convertedImagesBase64 : null,
                         displayOrder: nextOrder,
                         createdBy: loggedAdminUsername,
-                        createdByRole: adminAccessLevel
+                        createdByRole: adminAccessLevel,
+                        createdSessionId: currentSessionId
                     };
                     
                     await database.ref('products').push(productPayload);
@@ -3480,8 +3626,17 @@
                 recentDeleteTimestamps = recentDeleteTimestamps.filter(ts => now - ts < 60000);
                 if (recentDeleteTimestamps.length >= 2) {
                     const currentMgr = loggedAdminUsername;
+                    const reason = "Exclusão em massa de produtos em curto intervalo de tempo.";
                     recordAuditLog(`Bloqueado automaticamente por exclusão em massa de produtos`, "other");
-                    sendManagerMassDeleteAlertToDiscord(currentMgr);
+                    sendManagerMassDeleteAlertToDiscord(currentMgr, reason);
+                    sendBlockDiscordLog({
+                        targetUser: formatDisplayName(currentMgr),
+                        targetRoleLabel: ROLE_LABELS.store_manager,
+                        locksSummary: "Bloqueio Automático de Loguin",
+                        reason,
+                        actorName: "Sistema Anti-Abuso",
+                        actorRoleLabel: "Segurança"
+                    });
                     await blockCurrentManagerInFirebase(currentMgr);
                     forceLogoutDueToBlock();
                     return;
@@ -3712,6 +3867,7 @@
                 isAdminLoggedIn = true;
                 adminAccessLevel = "owner";
                 loggedAdminUsername = user;
+                currentSessionId = generateAdminSessionId();
                 document.getElementById('loginForm').reset();
                 toggleModal('loginModal');
                 
@@ -3738,6 +3894,7 @@
                 isAdminLoggedIn = true;
                 adminAccessLevel = matchedMember.role || "stock_assistant";
                 loggedAdminUsername = user; 
+                currentSessionId = generateAdminSessionId();
                 document.getElementById('loginForm').reset();
                 toggleModal('loginModal');
                 
@@ -3749,7 +3906,6 @@
             }
         }
 
-        renderCreateAccountLocks();
         document.addEventListener('contextmenu', e => e.preventDefault());
     </script>
 </body>
