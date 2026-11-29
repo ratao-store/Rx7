@@ -1579,11 +1579,11 @@
     <div id="adminPanelModal" class="modal">
         <div class="modal-content modal-content-large">
             <i class="fas fa-times close-modal" onclick="closeAdminPanel()"></i>
-            <h2 class="section-title" style="margin-bottom: 20px;">Painel de Controle Central</h2>
+            <h2 class="section-title" style="margin-bottom: 20px;">Painel</h2>
 
             <div id="unblockerSection" style="display: none; background: rgba(255,255,255,0.02); border: 1px solid rgba(0,243,255,0.2); border-radius: 10px; padding: 18px; margin-bottom: 20px;">
-                <h3 style="color:#fff; margin-bottom: 8px;"><i class="fas fa-shield-alt"></i> Central do Desbloqueador (Bloqueio e Desbloqueio)</h3>
-                <p style="font-size: 0.85rem; color: #8a8aa3; margin-bottom: 14px;">Você pode bloquear qualquer conta (exceto a do Dono) e desbloquear contas bloqueadas, sempre informando um motivo.</p>
+                <h3 style="color:#fff; margin-bottom: 8px;"><i class="fas fa-shield-alt"></i> Central de Administração Interna</h3>
+                <p style="font-size: 0.85rem; color: #8a8aa3; margin-bottom: 14px;">Bloqueio e Desbloqueio de Contas</p>
                 <div id="unblockerAccountsContainer"></div>
             </div>
              
@@ -1679,7 +1679,7 @@
                                     <option value="stock_assistant">Repositor</option>
                                     <option value="attendant">Entregador</option>
                                     <option value="store_manager">Gerente</option>
-                                    <option value="unblocker">Desbloqueador</option>
+                                    <option value="unblocker">Suporte</option>
                                 </select>
                             </div>
                             <button type="submit" class="btn-buy" style="background: linear-gradient(135deg, var(--neon-purple), var(--neon-pink));">Criar Acesso Editor</button>
@@ -1687,7 +1687,6 @@
                     </div>
                     
                     <h4 style="color:#fff; margin-bottom: 10px;">Contas criadas</h4>
-                    <div id="managerDeleteLimitBanner" class="daily-limit-banner" style="display: none;"></div>
                     <div class="category-management-box" id="teamListContainer" style="max-height: 360px;"></div>
                 </div>
             </div>
@@ -1797,7 +1796,7 @@
             stock_assistant: "Repositor",
             attendant: "Entregador",
             store_manager: "Gerente",
-            unblocker: "Desbloqueador"
+            unblocker: "Suporte"
         };
 
         const ROLE_DAILY_LIMITS = {
@@ -2174,8 +2173,9 @@
 
             if (config.isLoginLock) {
                 const isSupport = config.actorRoleKey === "unblocker";
+                const isManagerTemp = Boolean(config.managerTempOnly);
                 if (daysEl) {
-                    daysEl.value = isSupport ? "1" : "1";
+                    daysEl.value = "1";
                     if (isSupport) daysEl.max = "5";
                     else daysEl.removeAttribute("max");
                 }
@@ -2183,10 +2183,10 @@
                     hoursEl.value = "0";
                 }
                 if (daysLabel) {
-                    daysLabel.innerText = isSupport ? "Dias (máx. 5)" : "Dias (ilimitado)";
+                    daysLabel.innerText = isSupport ? "Dias (máx. 5)" : "Dias";
                 }
 
-                if (isSupport) {
+                if (isSupport || isManagerTemp) {
                     if (modeGroup) modeGroup.style.display = "none";
                     if (modeSelect) modeSelect.value = "temporary";
                     if (durFields) durFields.style.display = "block";
@@ -2232,7 +2232,8 @@
 
                     if (action.isLoginLock) {
                         const isSupport = action.actorRoleKey === "unblocker";
-                        const modeVal = isSupport ? "temporary" : (document.getElementById('lockModeSelect')?.value || "temporary");
+                        const isManagerTemp = Boolean(action.managerTempOnly);
+                        const modeVal = (isSupport || isManagerTemp) ? "temporary" : (document.getElementById('lockModeSelect')?.value || "temporary");
 
                         if (modeVal === "permanent" && !isSupport) {
                             extraLoginPayload = {
@@ -2501,15 +2502,7 @@
             }
 
             if (mgrBanner) {
-                if (adminAccessLevel === "store_manager") {
-                    const usedAcc = getDailyCount(loggedAdminUsername, "deletedAccounts");
-                    const leftAcc = Math.max(0, 2 - usedAcc);
-                    mgrBanner.style.display = "block";
-                    mgrBanner.className = leftAcc === 0 ? "daily-limit-banner warn" : "daily-limit-banner";
-                    mgrBanner.innerHTML = `<strong>Exclusão de contas de Repositor hoje:</strong> ${usedAcc}/2 usadas (${leftAcc} restante${leftAcc === 1 ? "" : "s"}).`;
-                } else {
-                    mgrBanner.style.display = "none";
-                }
+                mgrBanner.style.display = "none";
             }
         }
 
@@ -2614,10 +2607,7 @@
         }
 
         function canManagerDeleteMember(member) {
-            if (adminAccessLevel !== "store_manager" || isCurrentUserBlocked() || !member) return false;
-            const targetRole = member.role || "stock_assistant";
-            const targetUser = (member.user || "").toLowerCase();
-            return targetRole === "stock_assistant" && targetUser !== loggedAdminUsername;
+            return false;
         }
 
         function canManagerBlockMember(member) {
@@ -2627,6 +2617,41 @@
             return ["stock_assistant", "attendant"].includes(targetRole) && targetUser !== loggedAdminUsername;
         }
 
+        function blockTemporaryByManager(key) {
+            if (adminAccessLevel !== "store_manager" || isCurrentUserBlocked()) return;
+            const member = teamMembers[key];
+            if (!member || !canManagerBlockMember(member)) {
+                alert("O Gerente só pode bloquear temporariamente contas de Repositor e Entregador.");
+                return;
+            }
+            if (hasAnyAccountLock(member)) {
+                alert("Esta conta já possui bloqueio ativo.");
+                return;
+            }
+
+            const targetName = formatDisplayName(member.user);
+            const targetRoleLabel = ROLE_LABELS[member.role] || member.role;
+            const actorName = formatDisplayName(loggedAdminUsername);
+            const actorRoleLabel = ROLE_LABELS[adminAccessLevel] || adminAccessLevel;
+
+            openLockReasonModal({
+                type: "block",
+                key,
+                isLoginLock: true,
+                managerTempOnly: true,
+                actorRoleKey: adminAccessLevel,
+                payload: { blocked: true },
+                locksText: "Bloqueio Temporário de Conta",
+                targetName,
+                targetRoleLabel,
+                actorName,
+                actorRoleLabel,
+                auditPrefix: "Gerente ",
+                title: `Bloquear Temporariamente ${targetName}`,
+                subtitle: `Bloqueio temporário de login para ${targetName} (${targetRoleLabel}) — defina dias e/ou horas e o motivo:`
+            });
+        }
+
         function blockAccountByUnblocker(key) {
             if (adminAccessLevel !== "unblocker") return;
             const member = teamMembers[key];
@@ -2634,7 +2659,7 @@
 
             const targetUser = (member.user || "").toLowerCase();
             if (member.role === "owner") {
-                alert("O Desbloqueador não pode bloquear a conta do Dono.");
+                alert("O Suporte não pode bloquear a conta do Dono.");
                 return;
             }
 
@@ -2659,7 +2684,7 @@
                 targetRoleLabel,
                 actorName,
                 actorRoleLabel,
-                auditPrefix: "Desbloqueador ",
+                auditPrefix: "Suporte ",
                 title: `Bloquear Login de ${targetName}`,
                 subtitle: `Bloqueio temporário de login para ${targetName} (${targetRoleLabel}) — máx. 5 dias ou por horas:`
             });
@@ -3716,7 +3741,7 @@
                             <option value="stock_assistant" ${roleKey === "stock_assistant" ? "selected" : ""}>Repositor</option>
                             <option value="attendant" ${roleKey === "attendant" ? "selected" : ""}>Entregador</option>
                             <option value="store_manager" ${roleKey === "store_manager" ? "selected" : ""}>Gerente</option>
-                            <option value="unblocker" ${roleKey === "unblocker" ? "selected" : ""}>Desbloqueador</option>
+                            <option value="unblocker" ${roleKey === "unblocker" ? "selected" : ""}>Suporte</option>
                         </select>
                     `
                     : ``;
@@ -3746,22 +3771,13 @@
                         </div>
                     `;
                 } else if (isManager && canManagerBlockMember(member)) {
-                    const respLocks = getRoleResponsibilityLocks(roleKey);
-                    let checksHtml = "";
-                    respLocks.forEach(item => {
-                        const checkedAttr = member[item.field] ? "checked" : "";
-                        checksHtml += `
-                            <label class="account-lock-check">
-                                <input type="checkbox" id="mgrLockField-${item.field}-${key}" ${checkedAttr}>
-                                ${item.label}
-                            </label>
-                        `;
-                    });
+                    const tempBlockBtn = !hasLocks
+                        ? `<button type="button" class="btn-clear-logs" style="margin-top:4px;" onclick="blockTemporaryByManager('${key}')"><i class="fas fa-clock"></i> Bloquear Temporariamente</button>`
+                        : `<span style="font-size:0.73rem; color:#ff80aa; font-weight:600;"><i class="fas fa-lock"></i> Conta já bloqueada</span>`;
 
                     lockControlsHtml = `
                         <div class="account-lock-panel">
-                            ${checksHtml}
-                            <button type="button" class="btn-save-locks" onclick="saveMemberLocks('${key}')">Salvar Bloqueios</button>
+                            ${tempBlockBtn}
                         </div>
                     `;
                 }
@@ -3770,7 +3786,7 @@
                     ? `<button type="button" class="btn-unblock-user" onclick="unblockTeamMember('${key}')"><i class="fas fa-unlock"></i> Desbloquear</button>`
                     : ``;
 
-                const canDeleteThisMember = isOwner || (isManager && canManagerDeleteMember(member));
+                const canDeleteThisMember = isOwner;
                 const deleteBtnHtml = canDeleteThisMember
                     ? `<button type="button" class="btn-delete" onclick="deleteTeamMember('${key}')" title="Remover Acesso"><i class="fas fa-trash"></i></button>`
                     : ``;
@@ -3845,46 +3861,19 @@
         }
 
         function deleteTeamMember(key) {
+            if (adminAccessLevel !== "owner") {
+                alert("Apenas o Dono pode excluir contas.");
+                return;
+            }
             const targetMember = teamMembers[key];
             if (!targetMember) return;
             const targetName = formatDisplayName(targetMember.user);
 
-            if (adminAccessLevel === "owner") {
-                if (confirm("Deseja realmente excluir esta conta? Ela perderá o acesso imediatamente.")) {
-                    database.ref(`team_members/${key}`).remove().then(() => {
-                        recordAuditLog(`Excluiu a conta admin "${targetName}"`, "removed");
-                        alert("Acesso removido.");
-                    });
-                }
-                return;
-            }
-
-            if (adminAccessLevel === "store_manager") {
-                if (isCurrentUserBlocked()) {
-                    forceLogoutDueToBlock();
-                    return;
-                }
-                if (isAccountBlockedByAction("edit_remove")) {
-                    alert("Sua conta está bloqueada para remover itens/contas.");
-                    return;
-                }
-                if (!canManagerDeleteMember(targetMember)) {
-                    alert("O Gerente só pode excluir contas de Repositor (não pode excluir outro Gerente, Entregador ou a própria conta).");
-                    return;
-                }
-                const deletedToday = getDailyCount(loggedAdminUsername, "deletedAccounts");
-                if (deletedToday >= 2) {
-                    alert("Limite diário atingido: O Gerente pode apagar no máximo 2 contas admin por dia.");
-                    return;
-                }
-                if (confirm("Deseja realmente excluir esta conta de Repositor?")) {
-                    incrementDailyCount(loggedAdminUsername, "deletedAccounts").then(() => {
-                        return database.ref(`team_members/${key}`).remove();
-                    }).then(() => {
-                        recordAuditLog(`Excluiu a conta de Repositor "${targetName}"`, "removed");
-                        alert("Conta de Repositor removida.");
-                    });
-                }
+            if (confirm("Deseja realmente excluir esta conta? Ela perderá o acesso imediatamente.")) {
+                database.ref(`team_members/${key}`).remove().then(() => {
+                    recordAuditLog(`Excluiu a conta admin "${targetName}"`, "removed");
+                    alert("Acesso removido.");
+                });
             }
         }
 
@@ -4186,7 +4175,7 @@ Os produtos dentro dela serão movidos para "Geral".`)) {
                         targetRoleLabel: ROLE_LABELS.store_manager,
                         locksSummary: `Bloqueio Automático de Loguin (Temporário: ${duration3DaysLabel})`,
                         reason,
-                        actorName: "Sistema Anti-Abuso",
+                        actorName: "Sistema Automatico",
                         actorRoleLabel: "Segurança"
                     });
                     const promises = [];
