@@ -1,7 +1,7 @@
 window.JRS_CONFIG = {
     whatsappNumber: "5519997663848",
     owner: {
-        user: "Ruan",
+        user: "ruan",
         pass: "569124"
     },
     webhooks: {
