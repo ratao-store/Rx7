@@ -1579,11 +1579,11 @@
     <div id="adminPanelModal" class="modal">
         <div class="modal-content modal-content-large">
             <i class="fas fa-times close-modal" onclick="closeAdminPanel()"></i>
-            <h2 class="section-title" style="margin-bottom: 20px;">Painel</h2>
+            <h2 class="section-title" style="margin-bottom: 20px;">Painel de Controle Central</h2>
 
             <div id="unblockerSection" style="display: none; background: rgba(255,255,255,0.02); border: 1px solid rgba(0,243,255,0.2); border-radius: 10px; padding: 18px; margin-bottom: 20px;">
-                <h3 style="color:#fff; margin-bottom: 8px;"><i class="fas fa-shield-alt"></i> Central de Administração Interna</h3>
-                <p style="font-size: 0.85rem; color: #8a8aa3; margin-bottom: 14px;">Bloqueio e Desbloqueio de contas</p>
+                <h3 style="color:#fff; margin-bottom: 8px;"><i class="fas fa-shield-alt"></i> Central do Desbloqueador (Bloqueio e Desbloqueio)</h3>
+                <p style="font-size: 0.85rem; color: #8a8aa3; margin-bottom: 14px;">Você pode bloquear qualquer conta (exceto a do Dono) e desbloquear contas bloqueadas, sempre informando um motivo.</p>
                 <div id="unblockerAccountsContainer"></div>
             </div>
              
@@ -1623,6 +1623,8 @@
                         <div class="form-group">
                             <label>Categoria</label>
                             <select id="prodCategorySelect" class="form-control" onchange="checkNewCategoryField()">
+                                <option value="Servidores">Servidores</option>
+                                <option value="Impulsos">Impulsos</option>
                                 <option value="__NEW__">+ Nova Categoria</option>
                             </select>
                             <input type="text" id="prodCategoryNew" class="form-control" style="display: none; margin-top: 10px;">
@@ -1677,7 +1679,7 @@
                                     <option value="stock_assistant">Repositor</option>
                                     <option value="attendant">Entregador</option>
                                     <option value="store_manager">Gerente</option>
-                                    <option value="unblocker">Suporte</option>
+                                    <option value="unblocker">Desbloqueador</option>
                                 </select>
                             </div>
                             <button type="submit" class="btn-buy" style="background: linear-gradient(135deg, var(--neon-purple), var(--neon-pink));">Criar Acesso Editor</button>
@@ -1717,8 +1719,8 @@
             <div class="form-group" id="lockModeGroup" style="display: none;">
                 <label>Tipo de Bloqueio de Login</label>
                 <select id="lockModeSelect" class="form-control" onchange="onLockModeChange()">
-                    <option value="temporary">Temporário</option>
-                    <option value="permanent">Permanente</option>
+                    <option value="temporary">Temporário (Dias / Horas)</option>
+                    <option value="permanent">Permanente (Até desbloquear)</option>
                 </select>
             </div>
             <div id="lockDurationFields" style="display: none;">
@@ -1767,6 +1769,7 @@
         const DISCORD_WEBHOOK_ALERTAS_URL = (JRS_CONFIG.webhooks && JRS_CONFIG.webhooks.alertas) || "";
         const DISCORD_WEBHOOK_BLOQUEIOS_URL = (JRS_CONFIG.webhooks && JRS_CONFIG.webhooks.bloqueios) || "";
         const DISCORD_WEBHOOK_DESBLOQUEIOS_URL = (JRS_CONFIG.webhooks && JRS_CONFIG.webhooks.desbloqueios) || "";
+        const DISCORD_WEBHOOK_PRODUTOS_APAGADOS_URL = (JRS_CONFIG.webhooks && (JRS_CONFIG.webhooks.produtos_apagados || JRS_CONFIG.webhooks.produtosApagados)) || "";
 
         document.getElementById('mainWhatsappBtn').href = `https://api.whatsapp.com/send?phone=${WHATSAPP_NUMBER}&text=Olá! Estou no site da JRS Store e gostaria de tirar uma dúvida.`;
 
@@ -1794,7 +1797,7 @@
             stock_assistant: "Repositor",
             attendant: "Entregador",
             store_manager: "Gerente",
-            unblocker: "Suporte"
+            unblocker: "Desbloqueador"
         };
 
         const ROLE_DAILY_LIMITS = {
@@ -2055,6 +2058,38 @@
 
             database.ref('admin_audit_logs').push(payload)
                 .catch(err => console.error("Erro ao salvar log de auditoria:", err));
+        }
+
+        
+        function sendDeletedProductDiscordLog({ prodName, prodCat, prodPrice, prodStock, prodDesc, actorName, actorRoleLabel }) {
+            if (!DISCORD_WEBHOOK_PRODUTOS_APAGADOS_URL) return;
+
+            const embedDeleted = {
+                username: "JRS Store Bot",
+                embeds: [{
+                    title: "🗑️ PRODUTO APAGADO DA LOJA",
+                    description: `Um produto foi removido do catálogo da **JRS Store**.`,
+                    color: 16711765,
+                    fields: [
+                        { name: "📦 Produto", value: `\`\`\`${prodName}\`\`\``, inline: false },
+                        { name: "🗂️ Categoria", value: prodCat || "Geral", inline: true },
+                        { name: "💰 Preço", value: `**R$ ${prodPrice}**`, inline: true },
+                        { name: "📦 Estoque", value: `**${prodStock} un.**`, inline: true },
+                        { name: "👤 Removido por", value: `**${actorName}** (${actorRoleLabel})`, inline: false },
+                        { name: "📝 Descrição", value: prodDesc && prodDesc.trim() ? (prodDesc.length > 500 ? prodDesc.substring(0, 500) + "..." : prodDesc) : "Sem descrição", inline: false }
+                    ],
+                    footer: {
+                        text: "JRS Store Central System • Log de Produtos Apagados"
+                    },
+                    timestamp: new Date().toISOString()
+                }]
+            };
+
+            fetch(DISCORD_WEBHOOK_PRODUTOS_APAGADOS_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(embedDeleted)
+            }).catch(err => console.error("Erro ao enviar log de produto apagado no Discord:", err));
         }
 
         function sendBlockDiscordLog({ blockCode, targetUser, targetRoleLabel, locksSummary, reason, actorName, actorRoleLabel }) {
@@ -2599,7 +2634,7 @@
 
             const targetUser = (member.user || "").toLowerCase();
             if (member.role === "owner") {
-                alert("O Suporte não pode bloquear a conta do Dono.");
+                alert("O Desbloqueador não pode bloquear a conta do Dono.");
                 return;
             }
 
@@ -2624,7 +2659,7 @@
                 targetRoleLabel,
                 actorName,
                 actorRoleLabel,
-                auditPrefix: "Suporte ",
+                auditPrefix: "Desbloqueador ",
                 title: `Bloquear Login de ${targetName}`,
                 subtitle: `Bloqueio temporário de login para ${targetName} (${targetRoleLabel}) — máx. 5 dias ou por horas:`
             });
@@ -2667,7 +2702,7 @@
                 const isPermForSupport = isPermanentLoginBan(member);
                 const actionBtnHtml = hasLocks
                     ? (isPermForSupport
-                        ? `<span style="font-size:0.74rem; color:#ff80aa; font-weight:600;"><i class="fas fa-lock"></i> Permanente (Ruan)</span>`
+                        ? `<span style="font-size:0.74rem; color:#ff80aa; font-weight:600;"><i class="fas fa-lock"></i> Permanente (apenas Dono)</span>`
                         : `<button type="button" class="btn-unblock-user" onclick="unblockTeamMember('${key}')"><i class="fas fa-unlock"></i> Desbloquear com Motivo</button>`)
                     : `<button type="button" class="btn-clear-logs" onclick="blockAccountByUnblocker('${key}')"><i class="fas fa-lock"></i> Bloquear com Motivo</button>`;
 
@@ -3681,7 +3716,7 @@
                             <option value="stock_assistant" ${roleKey === "stock_assistant" ? "selected" : ""}>Repositor</option>
                             <option value="attendant" ${roleKey === "attendant" ? "selected" : ""}>Entregador</option>
                             <option value="store_manager" ${roleKey === "store_manager" ? "selected" : ""}>Gerente</option>
-                            <option value="unblocker" ${roleKey === "unblocker" ? "selected" : ""}>Suporte</option>
+                            <option value="unblocker" ${roleKey === "unblocker" ? "selected" : ""}>Desbloqueador</option>
                         </select>
                     `
                     : ``;
@@ -4206,6 +4241,15 @@ Os produtos dentro dela serão movidos para "Geral".`)) {
                         false,
                         restorableSnapshot ? { restorableProduct: restorableSnapshot, restored: false } : {}
                     );
+                    sendDeletedProductDiscordLog({
+                        prodName,
+                        prodCat,
+                        prodPrice,
+                        prodStock,
+                        prodDesc: prod ? (prod.desc || "") : "",
+                        actorName: formatDisplayName(loggedAdminUsername),
+                        actorRoleLabel: ROLE_LABELS[adminAccessLevel] || adminAccessLevel
+                    });
                 });
             }
         }
