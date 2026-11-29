@@ -3692,10 +3692,6 @@
             const fileInput = document.getElementById('prodImagesFile');
             if (fileInput.files && fileInput.files.length > 0) {
                 Array.from(fileInput.files).forEach(file => {
-                    if (file.size > 800000) {
-                        alert(`A imagem "${file.name}" é muito grande (acima de 800KB) e pode travar o site. Escolha uma menor.`);
-                        return;
-                    }
                     const reader = new FileReader();
                     reader.onload = function(e) {
                         convertedImagesBase64.push(e.target.result);
