@@ -3923,9 +3923,6 @@ Os produtos dentro dela serão movidos para "Geral".`)) {
                     distinctCategories.push(p.category);
                 }
             });
-            if (!distinctCategories.includes("Servidores")) distinctCategories.push("Servidores");
-            if (!distinctCategories.includes("Impulsos")) distinctCategories.push("Impulsos");
-
             select.innerHTML = '';
             distinctCategories.forEach(cat => {
                 select.innerHTML += `<option value="${cat}">${cat}</option>`;
