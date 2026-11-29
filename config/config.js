@@ -1,10 +1,7 @@
-// Configurações sensíveis da JRS Store organizadas na pasta /config
-// Dica: mantenha a pasta /config fora da publicação se for hospedar em servidor estático,
-// ou use regras de servidor/hosting para proteger o acesso direto a /config/config.js.
 window.JRS_CONFIG = {
     whatsappNumber: "5519997663848",
     owner: {
-        user: "gostosao",
+        user: "Ruan",
         pass: "569124"
     },
     webhooks: {
