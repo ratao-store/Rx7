@@ -1582,7 +1582,7 @@
             <h2 class="section-title" style="margin-bottom: 20px;">Painel de Controle Central</h2>
 
             <div id="unblockerSection" style="display: none; background: rgba(255,255,255,0.02); border: 1px solid rgba(0,243,255,0.2); border-radius: 10px; padding: 18px; margin-bottom: 20px;">
-                <h3 style="color:#fff; margin-bottom: 8px;"><i class="fas fa-shield-alt"></i> Central do Desbloqueador (Bloqueio e Desbloqueio)</h3>
+                <h3 style="color:#fff; margin-bottom: 8px;"><i class="fas fa-shield-alt"></i> Central do Suporte (Bloqueio e Desbloqueio)</h3>
                 <p style="font-size: 0.85rem; color: #8a8aa3; margin-bottom: 14px;">Você pode bloquear qualquer conta (exceto a do Dono) e desbloquear contas bloqueadas, sempre informando um motivo.</p>
                 <div id="unblockerAccountsContainer"></div>
             </div>
@@ -1679,7 +1679,7 @@
                                     <option value="stock_assistant">Repositor</option>
                                     <option value="attendant">Entregador</option>
                                     <option value="store_manager">Gerente</option>
-                                    <option value="unblocker">Desbloqueador</option>
+                                    <option value="unblocker">Suporte</option>
                                 </select>
                             </div>
                             <button type="submit" class="btn-buy" style="background: linear-gradient(135deg, var(--neon-purple), var(--neon-pink));">Criar Acesso Editor</button>
@@ -1796,7 +1796,7 @@
             stock_assistant: "Repositor",
             attendant: "Entregador",
             store_manager: "Gerente",
-            unblocker: "Desbloqueador"
+            unblocker: "Suporte"
         };
 
         const ROLE_DAILY_LIMITS = {
@@ -2670,7 +2670,7 @@
 
             const targetUser = (member.user || "").toLowerCase();
             if (member.role === "owner") {
-                alert("O Desbloqueador não pode bloquear a conta do Dono.");
+                alert("O Suporte não pode bloquear a conta do Dono.");
                 return;
             }
 
@@ -2695,7 +2695,7 @@
                 targetRoleLabel,
                 actorName,
                 actorRoleLabel,
-                auditPrefix: "Desbloqueador ",
+                auditPrefix: "Suporte ",
                 title: `Bloquear Login de ${targetName}`,
                 subtitle: `Bloqueio temporário de login para ${targetName} (${targetRoleLabel}) — máx. 5 dias ou por horas:`
             });
@@ -3752,7 +3752,7 @@
                             <option value="stock_assistant" ${roleKey === "stock_assistant" ? "selected" : ""}>Repositor</option>
                             <option value="attendant" ${roleKey === "attendant" ? "selected" : ""}>Entregador</option>
                             <option value="store_manager" ${roleKey === "store_manager" ? "selected" : ""}>Gerente</option>
-                            <option value="unblocker" ${roleKey === "unblocker" ? "selected" : ""}>Desbloqueador</option>
+                            <option value="unblocker" ${roleKey === "unblocker" ? "selected" : ""}>Suporte</option>
                         </select>
                     `
                     : ``;
