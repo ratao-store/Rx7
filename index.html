@@ -1582,7 +1582,7 @@
             <h2 class="section-title" style="margin-bottom: 20px;">Painel de Controle Central</h2>
 
             <div id="unblockerSection" style="display: none; background: rgba(255,255,255,0.02); border: 1px solid rgba(0,243,255,0.2); border-radius: 10px; padding: 18px; margin-bottom: 20px;">
-                <h3 style="color:#fff; margin-bottom: 8px;"><i class="fas fa-shield-alt"></i> Central do Desbloqueador (Bloqueio e Desbloqueio)</h3>
+                <h3 style="color:#fff; margin-bottom: 8px;"><i class="fas fa-shield-alt"></i> Central do Suporte (Bloqueio e Desbloqueio)</h3>
                 <p style="font-size: 0.85rem; color: #8a8aa3; margin-bottom: 14px;">Você pode bloquear qualquer conta (exceto a do Dono) e desbloquear contas bloqueadas, sempre informando um motivo.</p>
                 <div id="unblockerAccountsContainer"></div>
             </div>
@@ -1679,7 +1679,7 @@
                                     <option value="stock_assistant">Repositor</option>
                                     <option value="attendant">Entregador</option>
                                     <option value="store_manager">Gerente</option>
-                                    <option value="unblocker">Desbloqueador</option>
+                                    <option value="unblocker">Suporte</option>
                                 </select>
                             </div>
                             <button type="submit" class="btn-buy" style="background: linear-gradient(135deg, var(--neon-purple), var(--neon-pink));">Criar Acesso Editor</button>
@@ -1796,7 +1796,7 @@
             stock_assistant: "Repositor",
             attendant: "Entregador",
             store_manager: "Gerente",
-            unblocker: "Desbloqueador"
+            unblocker: "Suporte"
         };
 
         const ROLE_DAILY_LIMITS = {
@@ -1812,6 +1812,13 @@
 
         
         
+        
+        function isPermanentLoginBan(member) {
+            if (!member) return false;
+            const info = getActiveLoginBlockInfo(member);
+            return Boolean(info.active && info.type === "permanent");
+        }
+
         function getActiveLoginBlockInfo(member) {
             if (!member) return { active: false, expired: false };
             const hasTempUntil = typeof member.blockUntil === "number" && member.blockUntil > 0;
@@ -2594,7 +2601,7 @@
 
             const targetUser = (member.user || "").toLowerCase();
             if (member.role === "owner") {
-                alert("O Desbloqueador não pode bloquear a conta do Dono.");
+                alert("O Suporte não pode bloquear a conta do Dono.");
                 return;
             }
 
@@ -2619,7 +2626,7 @@
                 targetRoleLabel,
                 actorName,
                 actorRoleLabel,
-                auditPrefix: "Desbloqueador ",
+                auditPrefix: "Suporte ",
                 title: `Bloquear Login de ${targetName}`,
                 subtitle: `Bloqueio temporário de login para ${targetName} (${targetRoleLabel}) — máx. 5 dias ou por horas:`
             });
@@ -2659,8 +2666,11 @@
                         ? `<span class="role-chip" style="color:#7ef2a8; border-color:rgba(37,211,102,0.4); background:rgba(37,211,102,0.12);">Desbloqueado • #${member.lastUnblockedCode}</span>`
                         : `<span class="role-chip" style="color:#7ef2a8; border-color:rgba(37,211,102,0.4); background:rgba(37,211,102,0.12);">Ativo</span>`);
 
+                const isPermForSupport = isPermanentLoginBan(member);
                 const actionBtnHtml = hasLocks
-                    ? `<button type="button" class="btn-unblock-user" onclick="unblockTeamMember('${key}')"><i class="fas fa-unlock"></i> Desbloquear com Motivo</button>`
+                    ? (isPermForSupport
+                        ? `<span style="font-size:0.74rem; color:#ff80aa; font-weight:600;"><i class="fas fa-lock"></i> Permanente (apenas Dono)</span>`
+                        : `<button type="button" class="btn-unblock-user" onclick="unblockTeamMember('${key}')"><i class="fas fa-unlock"></i> Desbloquear com Motivo</button>`)
                     : `<button type="button" class="btn-clear-logs" onclick="blockAccountByUnblocker('${key}')"><i class="fas fa-lock"></i> Bloquear com Motivo</button>`;
 
                 return `
@@ -3045,6 +3055,10 @@
         function unblockTeamMember(key) {
             if (!["owner", "unblocker"].includes(adminAccessLevel)) return;
             const member = teamMembers[key];
+            if (adminAccessLevel === "unblocker" && isPermanentLoginBan(member)) {
+                alert("Contas bloqueadas permanentemente pelo Dono só podem ser desbloqueadas pelo Dono.");
+                return;
+            }
             const targetName = member ? formatDisplayName(member.user) : "esta conta";
             const targetRoleLabel = member ? (ROLE_LABELS[member.role] || member.role) : "Membro";
             const actorName = formatDisplayName(loggedAdminUsername);
@@ -3669,7 +3683,7 @@
                             <option value="stock_assistant" ${roleKey === "stock_assistant" ? "selected" : ""}>Repositor</option>
                             <option value="attendant" ${roleKey === "attendant" ? "selected" : ""}>Entregador</option>
                             <option value="store_manager" ${roleKey === "store_manager" ? "selected" : ""}>Gerente</option>
-                            <option value="unblocker" ${roleKey === "unblocker" ? "selected" : ""}>Desbloqueador</option>
+                            <option value="unblocker" ${roleKey === "unblocker" ? "selected" : ""}>Suporte</option>
                         </select>
                     `
                     : ``;
@@ -4127,14 +4141,17 @@ Os produtos dentro dela serão movidos para "Geral".`)) {
                 if (recentDeleteTimestamps.length >= 2) {
                     const currentMgr = loggedAdminUsername;
                     const autoCode = generateFourDigitBlockCode();
-                    const reason = "Exclusão em massa de produtos em curto intervalo de tempo.";
-                    recordAuditLog(`Bloqueado automaticamente por exclusão em massa de produtos [Código #${autoCode}]`, "other");
+                    const tempDays = 3;
+                    const blockUntil3Days = Date.now() + (tempDays * 24 * 60 * 60 * 1000);
+                    const duration3DaysLabel = "3 dias";
+                    const reason = "Exclusão em massa de produtos em curto intervalo de tempo (bloqueio temporário de 3 dias).";
+                    recordAuditLog(`Bloqueado automaticamente por 3 dias por exclusão em massa de produtos [Código #${autoCode}]`, "other");
                     sendManagerMassDeleteAlertToDiscord(currentMgr, `${reason} (Código #${autoCode})`);
                     sendBlockDiscordLog({
                         blockCode: autoCode,
                         targetUser: formatDisplayName(currentMgr),
                         targetRoleLabel: ROLE_LABELS.store_manager,
-                        locksSummary: "Bloqueio Automático de Loguin",
+                        locksSummary: `Bloqueio Automático de Loguin (Temporário: ${duration3DaysLabel})`,
                         reason,
                         actorName: "Sistema Anti-Abuso",
                         actorRoleLabel: "Segurança"
@@ -4144,6 +4161,9 @@ Os produtos dentro dela serão movidos para "Geral".`)) {
                         if ((teamMembers[key].user || "").toLowerCase() === currentMgr) {
                             promises.push(database.ref(`team_members/${key}`).update({
                                 blocked: true,
+                                blockType: "temporary",
+                                blockUntil: blockUntil3Days,
+                                blockDurationLabel: duration3DaysLabel,
                                 blockCode: autoCode,
                                 blockReason: reason
                             }));
@@ -4151,8 +4171,8 @@ Os produtos dentro dela serão movidos para "Geral".`)) {
                     }
                     await Promise.all(promises);
                     toggleModal('loginModal');
-                    setLoginBlockNotice("Login bloqueado automaticamente por exclusão em massa de produtos.", autoCode);
-                    forceLogoutDueToBlock(`Login bloqueado automaticamente! Código do bloqueio: #${autoCode}`);
+                    setLoginBlockNotice("Login bloqueado automaticamente por 3 dias por exclusão em massa de produtos.", autoCode);
+                    forceLogoutDueToBlock(`Login bloqueado automaticamente por 3 dias! Código do bloqueio: #${autoCode}`);
                     return;
                 }
             }
