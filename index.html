@@ -1719,8 +1719,8 @@
             <div class="form-group" id="lockModeGroup" style="display: none;">
                 <label>Tipo de Bloqueio de Login</label>
                 <select id="lockModeSelect" class="form-control" onchange="onLockModeChange()">
-                    <option value="temporary">Temporário (Dias / Horas)</option>
-                    <option value="permanent">Permanente (Até desbloquear)</option>
+                    <option value="temporary">Temporário</option>
+                    <option value="permanent">Permanente</option>
                 </select>
             </div>
             <div id="lockDurationFields" style="display: none;">
@@ -2669,7 +2669,7 @@
                 const isPermForSupport = isPermanentLoginBan(member);
                 const actionBtnHtml = hasLocks
                     ? (isPermForSupport
-                        ? `<span style="font-size:0.74rem; color:#ff80aa; font-weight:600;"><i class="fas fa-lock"></i> Permanente (apenas Dono)</span>`
+                        ? `<span style="font-size:0.74rem; color:#ff80aa; font-weight:600;"><i class="fas fa-lock"></i> Permanente (Ruan)</span>`
                         : `<button type="button" class="btn-unblock-user" onclick="unblockTeamMember('${key}')"><i class="fas fa-unlock"></i> Desbloquear com Motivo</button>`)
                     : `<button type="button" class="btn-clear-logs" onclick="blockAccountByUnblocker('${key}')"><i class="fas fa-lock"></i> Bloquear com Motivo</button>`;
 
