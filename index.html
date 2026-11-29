@@ -1579,11 +1579,11 @@
     <div id="adminPanelModal" class="modal">
         <div class="modal-content modal-content-large">
             <i class="fas fa-times close-modal" onclick="closeAdminPanel()"></i>
-            <h2 class="section-title" style="margin-bottom: 20px;">Painel</h2>
+            <h2 class="section-title" style="margin-bottom: 20px;">Painel de Controle Central</h2>
 
             <div id="unblockerSection" style="display: none; background: rgba(255,255,255,0.02); border: 1px solid rgba(0,243,255,0.2); border-radius: 10px; padding: 18px; margin-bottom: 20px;">
-                <h3 style="color:#fff; margin-bottom: 8px;"><i class="fas fa-shield-alt"></i> Central de Administração Interna</h3>
-                <p style="font-size: 0.85rem; color: #8a8aa3; margin-bottom: 14px;">Bloqueio e Desbloqueio de Contas</p>
+                <h3 style="color:#fff; margin-bottom: 8px;"><i class="fas fa-shield-alt"></i> Central do Desbloqueador (Bloqueio e Desbloqueio)</h3>
+                <p style="font-size: 0.85rem; color: #8a8aa3; margin-bottom: 14px;">Você pode bloquear qualquer conta (exceto a do Dono) e desbloquear contas bloqueadas, sempre informando um motivo.</p>
                 <div id="unblockerAccountsContainer"></div>
             </div>
              
@@ -1623,6 +1623,8 @@
                         <div class="form-group">
                             <label>Categoria</label>
                             <select id="prodCategorySelect" class="form-control" onchange="checkNewCategoryField()">
+                                <option value="Servidores">Servidores</option>
+                                <option value="Impulsos">Impulsos</option>
                                 <option value="__NEW__">+ Nova Categoria</option>
                             </select>
                             <input type="text" id="prodCategoryNew" class="form-control" style="display: none; margin-top: 10px;">
@@ -1677,7 +1679,7 @@
                                     <option value="stock_assistant">Repositor</option>
                                     <option value="attendant">Entregador</option>
                                     <option value="store_manager">Gerente</option>
-                                    <option value="unblocker">Suporte</option>
+                                    <option value="unblocker">Desbloqueador</option>
                                 </select>
                             </div>
                             <button type="submit" class="btn-buy" style="background: linear-gradient(135deg, var(--neon-purple), var(--neon-pink));">Criar Acesso Editor</button>
@@ -1794,7 +1796,7 @@
             stock_assistant: "Repositor",
             attendant: "Entregador",
             store_manager: "Gerente",
-            unblocker: "Suporte"
+            unblocker: "Desbloqueador"
         };
 
         const ROLE_DAILY_LIMITS = {
@@ -1891,9 +1893,12 @@
             if (!daysEl || !hoursEl || !hintEl || !pendingLockAction) return;
 
             const isSupport = pendingLockAction.actorRoleKey === "unblocker";
+            const isManagerTemp = Boolean(pendingLockAction.managerTempOnly);
+            const isCappedAtFiveDays = isSupport || isManagerTemp;
+
             let d = parseInt(daysEl.value);
             if (isNaN(d) || d < 0) d = 0;
-            if (isSupport && d > 5) {
+            if (isCappedAtFiveDays && d > 5) {
                 d = 5;
                 daysEl.value = 5;
             }
@@ -1904,12 +1909,14 @@
                 h = 23;
                 hoursEl.value = 23;
             }
-            if (isSupport && d === 5 && h > 0) {
+            if (isCappedAtFiveDays && d === 5 && h > 0) {
                 h = 0;
                 hoursEl.value = 0;
             }
 
-            if (isSupport) {
+            if (isManagerTemp) {
+                hintEl.innerText = "Gerente: bloqueio temporário de no máximo 5 dias (ou apenas horas), permitido apenas para Repositor e Entregador.";
+            } else if (isSupport) {
                 hintEl.innerText = "Suporte: bloqueio temporário de no máximo 5 dias (ou apenas horas). Não permite bloqueio permanente.";
             } else {
                 hintEl.innerText = "Dono: duração ilimitada em dias e horas, ou bloqueio permanente.";
@@ -2172,16 +2179,17 @@
             if (config.isLoginLock) {
                 const isSupport = config.actorRoleKey === "unblocker";
                 const isManagerTemp = Boolean(config.managerTempOnly);
+                const isCappedAtFiveDays = isSupport || isManagerTemp;
                 if (daysEl) {
                     daysEl.value = "1";
-                    if (isSupport) daysEl.max = "5";
+                    if (isCappedAtFiveDays) daysEl.max = "5";
                     else daysEl.removeAttribute("max");
                 }
                 if (hoursEl) {
                     hoursEl.value = "0";
                 }
                 if (daysLabel) {
-                    daysLabel.innerText = isSupport ? "Dias (máx. 5)" : "Dias";
+                    daysLabel.innerText = isCappedAtFiveDays ? "Dias (máx. 5)" : "Dias";
                 }
 
                 if (isSupport || isManagerTemp) {
@@ -2247,12 +2255,15 @@
                             if (isNaN(d) || d < 0) d = 0;
                             if (isNaN(h) || h < 0) h = 0;
 
-                            if (isSupport && d > 5) {
-                                alert("O suporte só pode bloquear temporariamente por no máximo 5 dias.");
+                            const isCappedAtFiveDays = isSupport || isManagerTemp;
+                            const capRoleLabel = isManagerTemp ? "O gerente" : "O suporte";
+
+                            if (isCappedAtFiveDays && d > 5) {
+                                alert(`${capRoleLabel} só pode bloquear temporariamente por no máximo 5 dias.`);
                                 return;
                             }
-                            if (isSupport && d === 5 && h > 0) {
-                                alert("O suporte só pode bloquear temporariamente por no máximo 5 dias.");
+                            if (isCappedAtFiveDays && d === 5 && h > 0) {
+                                alert(`${capRoleLabel} só pode bloquear temporariamente por no máximo 5 dias.`);
                                 return;
                             }
                             if (d === 0 && h === 0) {
@@ -2612,14 +2623,16 @@
             if (adminAccessLevel !== "store_manager" || isCurrentUserBlocked() || !member) return false;
             const targetRole = member.role || "stock_assistant";
             const targetUser = (member.user || "").toLowerCase();
-            return ["stock_assistant", "attendant"].includes(targetRole) && targetUser !== loggedAdminUsername;
+            if (["unblocker", "store_manager", "owner"].includes(targetRole)) return false;
+            return (targetRole === "stock_assistant" || targetRole === "attendant") && targetUser !== loggedAdminUsername;
         }
 
         function blockTemporaryByManager(key) {
             if (adminAccessLevel !== "store_manager" || isCurrentUserBlocked()) return;
             const member = teamMembers[key];
-            if (!member || !canManagerBlockMember(member)) {
-                alert("O Gerente só pode bloquear temporariamente contas de Repositor e Entregador.");
+            const targetRole = member ? (member.role || "stock_assistant") : "";
+            if (!member || !canManagerBlockMember(member) || !["stock_assistant", "attendant"].includes(targetRole)) {
+                alert("O Gerente só pode bloquear temporariamente contas de Repositor e Entregador (nunca Suporte, outro Gerente ou Dono).");
                 return;
             }
             if (hasAnyAccountLock(member)) {
@@ -2628,7 +2641,7 @@
             }
 
             const targetName = formatDisplayName(member.user);
-            const targetRoleLabel = ROLE_LABELS[member.role] || member.role;
+            const targetRoleLabel = ROLE_LABELS[targetRole] || targetRole;
             const actorName = formatDisplayName(loggedAdminUsername);
             const actorRoleLabel = ROLE_LABELS[adminAccessLevel] || adminAccessLevel;
 
@@ -2646,7 +2659,7 @@
                 actorRoleLabel,
                 auditPrefix: "Gerente ",
                 title: `Bloquear Temporariamente ${targetName}`,
-                subtitle: `Bloqueio temporário de login para ${targetName} (${targetRoleLabel}) — defina dias e/ou horas e o motivo:`
+                subtitle: `Bloqueio temporário de login para ${targetName} (${targetRoleLabel}) — máximo de 5 dias (ou horas) e motivo:`
             });
         }
 
@@ -2657,7 +2670,7 @@
 
             const targetUser = (member.user || "").toLowerCase();
             if (member.role === "owner") {
-                alert("O Suporte não pode bloquear a conta do Dono.");
+                alert("O Desbloqueador não pode bloquear a conta do Dono.");
                 return;
             }
 
@@ -2682,7 +2695,7 @@
                 targetRoleLabel,
                 actorName,
                 actorRoleLabel,
-                auditPrefix: "Suporte ",
+                auditPrefix: "Desbloqueador ",
                 title: `Bloquear Login de ${targetName}`,
                 subtitle: `Bloqueio temporário de login para ${targetName} (${targetRoleLabel}) — máx. 5 dias ou por horas:`
             });
@@ -3739,7 +3752,7 @@
                             <option value="stock_assistant" ${roleKey === "stock_assistant" ? "selected" : ""}>Repositor</option>
                             <option value="attendant" ${roleKey === "attendant" ? "selected" : ""}>Entregador</option>
                             <option value="store_manager" ${roleKey === "store_manager" ? "selected" : ""}>Gerente</option>
-                            <option value="unblocker" ${roleKey === "unblocker" ? "selected" : ""}>Suporte</option>
+                            <option value="unblocker" ${roleKey === "unblocker" ? "selected" : ""}>Desbloqueador</option>
                         </select>
                     `
                     : ``;
@@ -3924,7 +3937,8 @@ Os produtos dentro dela serão movidos para "Geral".`)) {
                 }
             });
             if (!distinctCategories.includes("Servidores")) distinctCategories.push("Servidores");
-            
+            if (!distinctCategories.includes("Impulsos")) distinctCategories.push("Impulsos");
+
             select.innerHTML = '';
             distinctCategories.forEach(cat => {
                 select.innerHTML += `<option value="${cat}">${cat}</option>`;
@@ -4172,7 +4186,7 @@ Os produtos dentro dela serão movidos para "Geral".`)) {
                         targetRoleLabel: ROLE_LABELS.store_manager,
                         locksSummary: `Bloqueio Automático de Loguin (Temporário: ${duration3DaysLabel})`,
                         reason,
-                        actorName: "Sistema Automatico",
+                        actorName: "Sistema Anti-Abuso",
                         actorRoleLabel: "Segurança"
                     });
                     const promises = [];
