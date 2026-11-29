@@ -1060,6 +1060,37 @@
             vertical-align: middle;
         }
 
+        .daily-usage-chip {
+            display: inline-block;
+            margin-left: 6px;
+            font-size: 0.7rem;
+            color: var(--neon-blue);
+            background: rgba(0, 243, 255, 0.1);
+            border: 1px solid rgba(0, 243, 255, 0.35);
+            padding: 2px 7px;
+            border-radius: 12px;
+            vertical-align: middle;
+        }
+
+        .btn-reset-limit {
+            margin-top: 6px;
+            margin-left: 6px;
+            background: rgba(176, 38, 255, 0.16);
+            border: 1px solid var(--neon-purple);
+            color: #e0aaff;
+            padding: 4px 9px;
+            border-radius: 5px;
+            font-size: 0.73rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        .btn-reset-limit:hover {
+            background: var(--neon-purple);
+            color: #fff;
+        }
+
         .blocked-chip {
             display: inline-block;
             margin-left: 6px;
@@ -1515,8 +1546,8 @@
             <h2 class="section-title" style="margin-bottom: 20px;">Painel de Controle Central</h2>
 
             <div id="unblockerSection" style="display: none; background: rgba(255,255,255,0.02); border: 1px solid rgba(0,243,255,0.2); border-radius: 10px; padding: 18px; margin-bottom: 20px;">
-                <h3 style="color:#fff; margin-bottom: 8px;"><i class="fas fa-shield-alt"></i> Central de Administração Interno</h3>
-                <p style="font-size: 0.85rem; color: #8a8aa3; margin-bottom: 14px;">Bloqueio e Desbloqueio de contas.</p>
+                <h3 style="color:#fff; margin-bottom: 8px;"><i class="fas fa-shield-alt"></i> Central do Desbloqueador (Bloqueio e Desbloqueio)</h3>
+                <p style="font-size: 0.85rem; color: #8a8aa3; margin-bottom: 14px;">Você pode bloquear qualquer conta (exceto a do Dono) e desbloquear contas bloqueadas, sempre informando um motivo.</p>
                 <div id="unblockerAccountsContainer"></div>
             </div>
              
@@ -1612,7 +1643,7 @@
                                     <option value="stock_assistant">Repositor</option>
                                     <option value="attendant">Entregador</option>
                                     <option value="store_manager">Gerente</option>
-                                    <option value="unblocker">Suporte</option>
+                                    <option value="unblocker">Desbloqueador</option>
                                 </select>
                             </div>
                             <button type="submit" class="btn-buy" style="background: linear-gradient(135deg, var(--neon-purple), var(--neon-pink));">Criar Acesso Editor</button>
@@ -1640,6 +1671,22 @@
                     <button type="button" class="order-filter-btn" id="auditFilterOther" onclick="setAuditCategoryFilter('other')">Outros</button>
                 </div>
                 <div class="audit-log-list" id="auditLogListContainer"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="lockReasonModal" class="modal" style="z-index: 1200;">
+        <div class="modal-content" style="max-width: 460px;">
+            <i class="fas fa-times close-modal" onclick="closeLockReasonModal()"></i>
+            <h2 class="section-title" id="lockReasonTitle" style="margin-bottom: 12px;">Motivo da Ação</h2>
+            <p id="lockReasonSubtitle" style="font-size: 0.9rem; color: #a0a0ba; margin-bottom: 16px;"></p>
+            <div class="form-group">
+                <label>Motivo (obrigatório)</label>
+                <textarea id="lockReasonInput" class="form-control" rows="3" placeholder="Digite o motivo aqui..." required></textarea>
+            </div>
+            <div style="display: flex; gap: 10px;">
+                <button type="button" class="btn-buy" id="btnConfirmLockReason" onclick="confirmLockReasonModal()">Confirmar e Enviar Log</button>
+                <button type="button" class="btn-buy" style="background: #555570;" onclick="closeLockReasonModal()">Cancelar</button>
             </div>
         </div>
     </div>
@@ -1684,13 +1731,19 @@
         let currentAuditCategoryFilter = "added";
         let countdownIntervalId = null;
         let recentDeleteTimestamps = [];
+        let pendingLockAction = null;
 
         const ROLE_LABELS = {
             owner: "Dono",
             stock_assistant: "Repositor",
             attendant: "Entregador",
             store_manager: "Gerente",
-            unblocker: "Admin"
+            unblocker: "Desbloqueador"
+        };
+
+        const ROLE_DAILY_LIMITS = {
+            stock_assistant: 2,
+            store_manager: 5
         };
 
         const AUDIT_CATEGORY_LABELS = {
@@ -1852,6 +1905,80 @@
             }).catch(err => console.error("Erro ao enviar log de desbloqueio no Discord:", err));
         }
 
+        function openLockReasonModal(config) {
+            pendingLockAction = config;
+            const titleEl = document.getElementById('lockReasonTitle');
+            const subEl = document.getElementById('lockReasonSubtitle');
+            const inputEl = document.getElementById('lockReasonInput');
+
+            if (titleEl) titleEl.innerText = config.title || "Motivo da Ação";
+            if (subEl) subEl.innerText = config.subtitle || "";
+            if (inputEl) {
+                inputEl.value = "";
+                setTimeout(() => inputEl.focus(), 50);
+            }
+
+            const modal = document.getElementById('lockReasonModal');
+            if (modal) modal.style.display = 'flex';
+        }
+
+        function closeLockReasonModal() {
+            pendingLockAction = null;
+            const modal = document.getElementById('lockReasonModal');
+            if (modal) modal.style.display = 'none';
+        }
+
+        async function confirmLockReasonModal() {
+            if (!pendingLockAction) return;
+            const inputEl = document.getElementById('lockReasonInput');
+            const reason = inputEl ? inputEl.value.trim() : "";
+
+            if (!reason) {
+                alert("É obrigatório escrever um motivo para continuar.");
+                if (inputEl) inputEl.focus();
+                return;
+            }
+
+            const action = pendingLockAction;
+            closeLockReasonModal();
+
+            try {
+                await database.ref(`team_members/${action.key}`).update(action.payload);
+
+                if (action.type === "block") {
+                    recordAuditLog(
+                        `${action.auditPrefix}Bloqueou (${action.locksText}) a conta de ${action.targetName} — Motivo: "${reason}"`,
+                        "other"
+                    );
+                    sendBlockDiscordLog({
+                        targetUser: action.targetName,
+                        targetRoleLabel: action.targetRoleLabel,
+                        locksSummary: action.locksText,
+                        reason,
+                        actorName: action.actorName,
+                        actorRoleLabel: action.actorRoleLabel
+                    });
+                    alert(`Bloqueio de ${action.targetName} salvo e enviado ao Discord!`);
+                } else if (action.type === "unblock") {
+                    recordAuditLog(
+                        `Desbloqueou a conta de ${action.targetName} — Motivo: "${reason}"`,
+                        "other"
+                    );
+                    sendUnblockDiscordLog({
+                        targetUser: action.targetName,
+                        targetRoleLabel: action.targetRoleLabel,
+                        reason,
+                        actorName: action.actorName,
+                        actorRoleLabel: action.actorRoleLabel
+                    });
+                    alert(`Conta de ${action.targetName} desbloqueada e log enviada ao Discord!`);
+                }
+            } catch (err) {
+                console.error("Erro ao salvar bloqueio/desbloqueio:", err);
+                alert("Erro ao atualizar no banco de dados.");
+            }
+        }
+
         function setAuditCategoryFilter(filterKey) {
             currentAuditCategoryFilter = filterKey;
             ['added', 'removed', 'other'].forEach(key => {
@@ -2007,17 +2134,19 @@
 
             if (banner) {
                 if (adminAccessLevel === "stock_assistant") {
+                    const maxLimit = ROLE_DAILY_LIMITS.stock_assistant;
                     const used = getDailyCount(loggedAdminUsername, "addedProducts");
-                    const left = Math.max(0, 2 - used);
+                    const left = Math.max(0, maxLimit - used);
                     banner.style.display = "block";
                     banner.className = left === 0 ? "daily-limit-banner warn" : "daily-limit-banner";
-                    banner.innerHTML = `<strong>Limite diário (Repositor):</strong> ${used}/2 produtos adicionados hoje (${left} restante${left === 1 ? "" : "s"}).`;
+                    banner.innerHTML = `<strong>Limite diário (Repositor):</strong> ${used}/${maxLimit} produtos adicionados hoje (${left} restante${left === 1 ? "" : "s"}).`;
                 } else if (adminAccessLevel === "store_manager") {
+                    const maxLimit = ROLE_DAILY_LIMITS.store_manager;
                     const used = getDailyCount(loggedAdminUsername, "addedProducts");
-                    const left = Math.max(0, 5 - used);
+                    const left = Math.max(0, maxLimit - used);
                     banner.style.display = "block";
                     banner.className = left === 0 ? "daily-limit-banner warn" : "daily-limit-banner";
-                    banner.innerHTML = `<strong>Limite diário (Gerente):</strong> ${used}/5 produtos adicionados hoje (${left} restante${left === 1 ? "" : "s"}).`;
+                    banner.innerHTML = `<strong>Limite diário (Gerente):</strong> ${used}/${maxLimit} produtos adicionados hoje (${left} restante${left === 1 ? "" : "s"}).`;
                 } else {
                     banner.style.display = "none";
                 }
@@ -2146,8 +2275,8 @@
                 return;
             }
 
-            if (member.blocked) {
-                alert("Esta conta já está bloqueada.");
+            if (hasAnyAccountLock(member)) {
+                alert("Esta conta já possui bloqueio ativo.");
                 return;
             }
 
@@ -2156,24 +2285,18 @@
             const actorName = formatDisplayName(loggedAdminUsername);
             const actorRoleLabel = ROLE_LABELS[adminAccessLevel] || adminAccessLevel;
 
-            const reason = prompt(`Informe o motivo para bloquear a conta de ${targetName}:`);
-            if (reason === null || reason.trim() === "") {
-                alert("Bloqueio cancelado: é obrigatório informar um motivo.");
-                return;
-            }
-
-            const cleanReason = reason.trim();
-            database.ref(`team_members/${key}`).update({ blocked: true }).then(() => {
-                recordAuditLog(`Bloqueou a conta de ${targetName} — Motivo: "${cleanReason}"`, "other");
-                sendBlockDiscordLog({
-                    targetUser: targetName,
-                    targetRoleLabel,
-                    locksSummary: "Bloqueio de Loguin / Acesso",
-                    reason: cleanReason,
-                    actorName,
-                    actorRoleLabel
-                });
-                alert(`Conta de ${targetName} bloqueada com sucesso!`);
+            openLockReasonModal({
+                type: "block",
+                key,
+                payload: { blocked: true },
+                locksText: "Bloqueio de Loguin / Acesso",
+                targetName,
+                targetRoleLabel,
+                actorName,
+                actorRoleLabel,
+                auditPrefix: "Desbloqueador ",
+                title: `Bloquear ${targetName}`,
+                subtitle: `Você está bloqueando a conta de ${targetName} (${targetRoleLabel}). Escreva o motivo abaixo:`
             });
         }
 
@@ -2323,7 +2446,7 @@
 
         function formatTextWithLinks(text) {
             if (!text) return "";
-            const urlPattern = /(\b(https?):\/\/[-A-Z0-9+&@#\/%?=~_|!:,.;]*[-A-Z0-9+&@#\/%=~_|])/gim;
+            const urlPattern = /((https?):\/\/[-A-Z0-9+&@#\/%?=~_|!:,.;]*[-A-Z0-9+&@#\/%=~_|])/gim;
             return text.replace(urlPattern, '<a href="$1" target="_blank">$1</a>');
         }
 
@@ -2376,6 +2499,9 @@
             adminActivityLogs = snapshot.val() || {};
             if (isAdminLoggedIn) {
                 updateDailyLimitBanners();
+                if (adminAccessLevel === "owner" || adminAccessLevel === "store_manager") {
+                    renderTeamList();
+                }
             }
         });
 
@@ -2394,18 +2520,63 @@
         });
 
         function getDailyCount(username, metricKey) {
+            if (!username) return 0;
             const dayKey = getTodayKey();
-            const userLogs = adminActivityLogs[username];
+            const userKey = username.toLowerCase();
+            const userLogs = adminActivityLogs[userKey] || adminActivityLogs[username];
             if (!userLogs || !userLogs[dayKey]) return 0;
             return parseInt(userLogs[dayKey][metricKey]) || 0;
         }
 
         function incrementDailyCount(username, metricKey) {
+            if (!username) return Promise.resolve();
             const dayKey = getTodayKey();
-            const current = getDailyCount(username, metricKey);
-            return database.ref(`admin_activity_logs/${username}/${dayKey}`).update({
+            const userKey = username.toLowerCase();
+            const current = getDailyCount(userKey, metricKey);
+            return database.ref(`admin_activity_logs/${userKey}/${dayKey}`).update({
                 [metricKey]: current + 1
             });
+        }
+
+        function resetMemberDailyLimit(memberKey) {
+            if (adminAccessLevel !== "owner") {
+                alert("Apenas o Dono pode resetar o limite diário de outros cargos.");
+                return;
+            }
+
+            const member = teamMembers[memberKey];
+            if (!member) return;
+
+            const targetUser = (member.user || "").toLowerCase();
+            const targetRole = member.role || "stock_assistant";
+            const roleLabel = ROLE_LABELS[targetRole] || targetRole;
+            const maxLimit = ROLE_DAILY_LIMITS[targetRole];
+            const displayName = formatDisplayName(targetUser);
+            const dayKey = getTodayKey();
+
+            if (!maxLimit) {
+                alert(`O cargo ${roleLabel} não possui limite diário de postagem de produtos.`);
+                return;
+            }
+
+            const currentUsed = getDailyCount(targetUser, "addedProducts");
+            if (!confirm(`Deseja resetar o limite diário de ${displayName} (${roleLabel})? Hoje ele usou ${currentUsed}/${maxLimit} e voltará a ter ${maxLimit} envio(s) disponível(is).`)) {
+                return;
+            }
+
+            database.ref(`admin_activity_logs/${targetUser}/${dayKey}/addedProducts`).set(0)
+                .then(() => {
+                    recordAuditLog(
+                        `Resetou o limite diário de postagens de ${displayName} (${roleLabel}) — liberado ${maxLimit} envio(s)`,
+                        "other"
+                    );
+                    renderTeamList();
+                    alert(`Limite diário de ${displayName} (${roleLabel}) resetado! Agora ele pode enviar até ${maxLimit} produto(s) novamente.`);
+                })
+                .catch(err => {
+                    console.error("Erro ao resetar limite diário:", err);
+                    alert("Erro ao resetar limite diário no banco de dados.");
+                });
         }
 
         function sendManagerMassDeleteAlertToDiscord(managerUsername, blockReason = "Exclusão em massa de produtos em curto intervalo de tempo.") {
@@ -2475,34 +2646,26 @@
                 if (payload.blockDeliverOrder) activeLocks.push("Entrega");
                 if (payload.blocked) activeLocks.push("Loguin");
 
-                let reason = "";
                 if (activeLocks.length > 0) {
-                    const inputReason = prompt(`Informe o motivo para bloquear (${activeLocks.join(", ")}) a conta de ${targetName}:`);
-                    if (inputReason === null || inputReason.trim() === "") {
-                        alert("Ação cancelada: é obrigatório informar um motivo para bloquear.");
-                        return;
-                    }
-                    reason = inputReason.trim();
-                }
-
-                database.ref(`team_members/${key}`).update(payload).then(() => {
-                    if (activeLocks.length > 0) {
-                        const locksText = activeLocks.join(", ");
-                        recordAuditLog(`Bloqueou (${locksText}) a conta de ${targetName} — Motivo: "${reason}"`, "other");
-                        sendBlockDiscordLog({
-                            targetUser: targetName,
-                            targetRoleLabel,
-                            locksSummary: locksText,
-                            reason,
-                            actorName,
-                            actorRoleLabel
-                        });
-                        alert(`Bloqueios de ${targetName} salvos e enviados ao Discord!`);
-                    } else {
+                    openLockReasonModal({
+                        type: "block",
+                        key,
+                        payload,
+                        locksText: activeLocks.join(", "),
+                        targetName,
+                        targetRoleLabel,
+                        actorName,
+                        actorRoleLabel,
+                        auditPrefix: "",
+                        title: `Bloquear ${targetName}`,
+                        subtitle: `Bloqueios marcados: ${activeLocks.join(", ")}. Escreva o motivo abaixo:`
+                    });
+                } else {
+                    database.ref(`team_members/${key}`).update(payload).then(() => {
                         recordAuditLog(`Removeu todos os bloqueios de ${targetName}`, "other");
                         alert(`Bloqueios de ${targetName} removidos!`);
-                    }
-                });
+                    });
+                }
                 return;
             }
 
@@ -2523,34 +2686,26 @@
                 if (payload.blockEditRemove) activeLocks.push("Editar/Remover");
                 if (payload.blockDeliverOrder) activeLocks.push("Entrega");
 
-                let reason = "";
                 if (activeLocks.length > 0) {
-                    const inputReason = prompt(`Informe o motivo para bloquear (${activeLocks.join(", ")}) a conta de ${targetName}:`);
-                    if (inputReason === null || inputReason.trim() === "") {
-                        alert("Ação cancelada: é obrigatório informar um motivo para bloquear.");
-                        return;
-                    }
-                    reason = inputReason.trim();
-                }
-
-                database.ref(`team_members/${key}`).update(payload).then(() => {
-                    if (activeLocks.length > 0) {
-                        const locksText = activeLocks.join(", ");
-                        recordAuditLog(`Gerente bloqueou (${locksText}) a conta de ${targetName} — Motivo: "${reason}"`, "other");
-                        sendBlockDiscordLog({
-                            targetUser: targetName,
-                            targetRoleLabel,
-                            locksSummary: locksText,
-                            reason,
-                            actorName,
-                            actorRoleLabel
-                        });
-                        alert(`Bloqueios de ${targetName} salvos e enviados ao Discord!`);
-                    } else {
+                    openLockReasonModal({
+                        type: "block",
+                        key,
+                        payload,
+                        locksText: activeLocks.join(", "),
+                        targetName,
+                        targetRoleLabel,
+                        actorName,
+                        actorRoleLabel,
+                        auditPrefix: "Gerente ",
+                        title: `Bloquear ${targetName}`,
+                        subtitle: `Bloqueios marcados: ${activeLocks.join(", ")}. Escreva o motivo abaixo:`
+                    });
+                } else {
+                    database.ref(`team_members/${key}`).update(payload).then(() => {
                         recordAuditLog(`Gerente removeu bloqueios de ${targetName}`, "other");
                         alert(`Bloqueios de ${targetName} removidos!`);
-                    }
-                });
+                    });
+                }
             }
         }
 
@@ -2562,32 +2717,21 @@
             const actorName = formatDisplayName(loggedAdminUsername);
             const actorRoleLabel = ROLE_LABELS[adminAccessLevel] || adminAccessLevel;
 
-            if (!confirm(`Tem certeza que deseja desbloquear a conta de ${targetName}?`)) {
-                return;
-            }
-
-            const reason = prompt(`Informe o motivo para desbloquear ${targetName}:`);
-            if (reason === null || reason.trim() === "") {
-                alert("Desbloqueio cancelado: informe um motivo.");
-                return;
-            }
-
-            const cleanReason = reason.trim();
-            database.ref(`team_members/${key}`).update({
-                blocked: false,
-                blockAddProduct: false,
-                blockEditRemove: false,
-                blockDeliverOrder: false
-            }).then(() => {
-                recordAuditLog(`Desbloqueou a conta de ${targetName} — Motivo: "${cleanReason}"`, "other");
-                sendUnblockDiscordLog({
-                    targetUser: targetName,
-                    targetRoleLabel,
-                    reason: cleanReason,
-                    actorName,
-                    actorRoleLabel
-                });
-                alert(`Acesso de ${targetName} desbloqueado com sucesso!`);
+            openLockReasonModal({
+                type: "unblock",
+                key,
+                payload: {
+                    blocked: false,
+                    blockAddProduct: false,
+                    blockEditRemove: false,
+                    blockDeliverOrder: false
+                },
+                targetName,
+                targetRoleLabel,
+                actorName,
+                actorRoleLabel,
+                title: `Desbloquear ${targetName}`,
+                subtitle: `Você está desbloqueando a conta de ${targetName} (${targetRoleLabel}). Escreva o motivo abaixo:`
             });
         }
 
@@ -3162,6 +3306,16 @@
                 const isBlocked = Boolean(member.blocked);
                 const hasLocks = hasAnyAccountLock(member);
 
+                const dailyLimit = ROLE_DAILY_LIMITS[roleKey];
+                const usedToday = dailyLimit ? getDailyCount(member.user, "addedProducts") : 0;
+                const dailyChipHtml = (isOwner && dailyLimit)
+                    ? `<span class="daily-usage-chip">Limite hoje: ${usedToday}/${dailyLimit}</span>`
+                    : ``;
+
+                const resetLimitBtnHtml = (isOwner && dailyLimit)
+                    ? `<button type="button" class="btn-reset-limit" onclick="resetMemberDailyLimit('${key}')" title="Resetar limite diário de postagens"><i class="fas fa-rotate-right"></i> Resetar Limite</button>`
+                    : ``;
+
                 const blockedBadgeHtml = hasLocks
                     ? `<span class="blocked-chip">Bloqueado</span>`
                     : ``;
@@ -3176,7 +3330,7 @@
                             <option value="stock_assistant" ${roleKey === "stock_assistant" ? "selected" : ""}>Repositor</option>
                             <option value="attendant" ${roleKey === "attendant" ? "selected" : ""}>Entregador</option>
                             <option value="store_manager" ${roleKey === "store_manager" ? "selected" : ""}>Gerente</option>
-                            <option value="unblocker" ${roleKey === "unblocker" ? "selected" : ""}>Admin</option>
+                            <option value="unblocker" ${roleKey === "unblocker" ? "selected" : ""}>Desbloqueador</option>
                         </select>
                     `
                     : ``;
@@ -3241,6 +3395,7 @@
                             <div>
                                 <span style="font-weight:bold; color:var(--neon-blue);">${formatDisplayName(member.user)}</span>
                                 <span class="role-chip">${roleName}</span>
+                                ${dailyChipHtml}
                                 ${blockedBadgeHtml}
                             </div>
                             <div style="font-size:12px; color:#a0a0ba; margin-top:4px;">
@@ -3248,7 +3403,10 @@
                             </div>
                             ${roleControlHtml}
                             ${lockControlsHtml}
-                            ${unblockBtnHtml}
+                            <div style="display:flex; flex-wrap:wrap; align-items:center;">
+                                ${unblockBtnHtml}
+                                ${resetLimitBtnHtml}
+                            </div>
                         </div>
                         <div class="action-btns">
                             ${deleteBtnHtml}
@@ -3350,7 +3508,8 @@
                 return;
             }
 
-            if (confirm(`Tem certeza que deseja deletar a categoria "${categoryName}"?\nOs produtos dentro dela serão movidos para "Geral".`)) {
+            if (confirm(`Tem certeza que deseja deletar a categoria "${categoryName}"?
+Os produtos dentro dela serão movidos para "Geral".`)) {
                 let updates = {};
                 products.forEach(p => {
                     if (p.category === categoryName) {
@@ -3532,15 +3691,17 @@
                     alert("Produto atualizado com sucesso!");
                 } else {
                     if (adminAccessLevel === "stock_assistant") {
+                        const maxLimit = ROLE_DAILY_LIMITS.stock_assistant;
                         const addedToday = getDailyCount(loggedAdminUsername, "addedProducts");
-                        if (addedToday >= 2) {
-                            alert("Limite diário atingido: O Repositor pode adicionar no máximo 2 produtos por dia.");
+                        if (addedToday >= maxLimit) {
+                            alert(`Limite diário atingido: O Repositor pode adicionar no máximo ${maxLimit} produtos por dia.`);
                             return;
                         }
                     } else if (adminAccessLevel === "store_manager") {
+                        const maxLimit = ROLE_DAILY_LIMITS.store_manager;
                         const addedToday = getDailyCount(loggedAdminUsername, "addedProducts");
-                        if (addedToday >= 5) {
-                            alert("Limite diário atingido: O Gerente pode adicionar no máximo 5 produtos por dia.");
+                        if (addedToday >= maxLimit) {
+                            alert(`Limite diário atingido: O Gerente pode adicionar no máximo ${maxLimit} produtos por dia.`);
                             return;
                         }
                     }
@@ -3780,7 +3941,8 @@
             itemsList.forEach(item => {
                 const discount = parseInt(item.discount) || 0;
                 const finalPrice = discount > 0 ? item.price - (item.price * (discount / 100)) : item.price;
-                descriptionText += `• **${item.name}** - R$ ${finalPrice.toFixed(2)}\n`;
+                descriptionText += `• **${item.name}** - R$ ${finalPrice.toFixed(2)}
+`;
             });
             const embedData = {
                 username: "JRS Store Bot",
@@ -3814,9 +3976,14 @@
             saveOrderToFirebase(orderID, cart, total);
             sendToDiscordWebhook(orderID, cart, total);
             
-            let message = `Olá JRS Store! Acabei de fechar um pedido no site.\n\n🆔 *ID:* ${orderID}\n`;
-            cart.forEach(item => { message += `- ${item.name}\n`; });
-            message += `\n*Total:* R$ ${total.toFixed(2)}`;
+            let message = `Olá JRS Store! Acabei de fechar um pedido no site.
+
+🆔 *ID:* ${orderID}
+`;
+            cart.forEach(item => { message += `- ${item.name}
+`; });
+            message += `
+*Total:* R$ ${total.toFixed(2)}`;
             
             let whatsappUrl = `https://api.whatsapp.com/send?phone=${WHATSAPP_NUMBER}&text=${encodeURIComponent(message)}`;
             
