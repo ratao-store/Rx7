@@ -5126,40 +5126,39 @@ Os produtos dentro dela serão movidos para "Geral".`)) {
             }
         }
 
-        // Atalho mobile: segure a logo JRS por 4 segundos para abrir o login do painel.
+        // Atalho mobile: toque 5 vezes rapidamente na logo JRS para abrir o login do painel.
         (() => {
             const logo = document.querySelector('.logo');
             if (!logo) return;
 
-            let holdTimer = null;
-            let openedByHold = false;
+            let tapCount = 0;
+            let firstTapTime = 0;
+            const tapWindow = 2500;
+
             logo.style.userSelect = 'none';
             logo.style.webkitUserSelect = 'none';
             logo.style.webkitTouchCallout = 'none';
+            logo.style.touchAction = 'manipulation';
 
-            const cancelLogoHold = () => {
-                if (holdTimer !== null) {
-                    clearTimeout(holdTimer);
-                    holdTimer = null;
+            logo.addEventListener('click', () => {
+                // O atalho fica reservado a dispositivos com tela sensível ao toque.
+                const isTouchDevice = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+                if (!isTouchDevice) return;
+
+                const now = Date.now();
+                if (!firstTapTime || now - firstTapTime > tapWindow) {
+                    tapCount = 0;
+                    firstTapTime = now;
                 }
-            };
 
-            logo.addEventListener('pointerdown', (event) => {
-                if (event.pointerType === 'mouse' && event.button !== 0) return;
-                cancelLogoHold();
-                openedByHold = false;
-                holdTimer = setTimeout(() => {
-                    holdTimer = null;
-                    openedByHold = true;
+                tapCount++;
+
+                if (tapCount >= 5) {
+                    tapCount = 0;
+                    firstTapTime = 0;
                     if (typeof openAdminClick === 'function') openAdminClick();
-                }, 4000);
+                }
             });
-
-            ['pointerup', 'pointercancel', 'pointerleave', 'pointerout'].forEach(type => {
-                logo.addEventListener(type, cancelLogoHold);
-            });
-
-            window.addEventListener('blur', cancelLogoHold);
         })();
 
         // Atalho desktop: Ctrl + Shift + A abre o login/painel administrativo.
