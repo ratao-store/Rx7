@@ -1849,9 +1849,6 @@
                 JRS <span>Store</span>
             </div>
             <nav class="left-nav-links" aria-label="Navegação principal">
-                <button type="button" class="header-nav-btn" onclick="openAdminClick()">
-                    <i class="fas fa-user-shield"></i> Painel
-                </button>
                 <a href="https://discord.gg/zTMCPtWG5J" target="_blank" class="header-nav-btn discord-btn">
                     <i class="fab fa-discord"></i> Discord
                 </a>
@@ -5128,6 +5125,50 @@ Os produtos dentro dela serão movidos para "Geral".`)) {
                 alert("Acesso Negado. Credenciais inválidas.");
             }
         }
+
+        // Atalho mobile: segure a logo JRS por 4 segundos para abrir o login do painel.
+        (() => {
+            const logo = document.querySelector('.logo');
+            if (!logo) return;
+
+            let holdTimer = null;
+            let openedByHold = false;
+            logo.style.userSelect = 'none';
+            logo.style.webkitUserSelect = 'none';
+            logo.style.webkitTouchCallout = 'none';
+
+            const cancelLogoHold = () => {
+                if (holdTimer !== null) {
+                    clearTimeout(holdTimer);
+                    holdTimer = null;
+                }
+            };
+
+            logo.addEventListener('pointerdown', (event) => {
+                if (event.pointerType === 'mouse' && event.button !== 0) return;
+                cancelLogoHold();
+                openedByHold = false;
+                holdTimer = setTimeout(() => {
+                    holdTimer = null;
+                    openedByHold = true;
+                    if (typeof openAdminClick === 'function') openAdminClick();
+                }, 4000);
+            });
+
+            ['pointerup', 'pointercancel', 'pointerleave', 'pointerout'].forEach(type => {
+                logo.addEventListener(type, cancelLogoHold);
+            });
+
+            window.addEventListener('blur', cancelLogoHold);
+        })();
+
+        // Atalho desktop: Ctrl + Shift + A abre o login/painel administrativo.
+        document.addEventListener('keydown', (event) => {
+            if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 'a') {
+                event.preventDefault();
+                if (typeof openAdminClick === 'function') openAdminClick();
+            }
+        });
 
         document.addEventListener('contextmenu', e => e.preventDefault());
     </script>
