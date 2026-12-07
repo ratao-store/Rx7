@@ -5968,7 +5968,7 @@
             const ownerUser = ((JRS_CONFIG.owner && JRS_CONFIG.owner.user) || "").trim().toLowerCase();
             const ownerPass = ((JRS_CONFIG.owner && JRS_CONFIG.owner.pass) || "").trim();
             if (ownerUser && ownerPass && user === ownerUser && pass === ownerPass) {
-                alert("A conta da dona agora entra pelo botão Google usando o e-mail autorizado. Os logins de equipe continuam funcionando normalmente.");
+                alert("Acesso Negado! Voce nao esta logado no EMAIL autorizado.");
                 return;
             }
 
