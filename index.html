@@ -2156,12 +2156,78 @@
             font-size: 0.86rem;
             line-height: 1.45;
         }
+
+        /* Área de acesso dos clientes JRS */
+        body.customer-auth-required > *:not(#customerAuthGate) {
+            filter: blur(7px) !important;
+            pointer-events: none !important;
+            user-select: none !important;
+        }
+        #customerAuthGate {
+            position: fixed; inset: 0; z-index: 1000000; display: none;
+            align-items: center; justify-content: center; padding: 20px;
+            background: rgba(4, 5, 12, .76); backdrop-filter: blur(9px);
+        }
+        #customerAuthGate .customer-auth-card {
+            width: min(100%, 430px); padding: 28px; border-radius: 18px;
+            background: #10111b; border: 1px solid rgba(0,243,255,.28);
+            box-shadow: 0 20px 70px rgba(0,0,0,.55); color: #fff;
+        }
+        #customerAuthGate h2 { margin: 0 0 8px; font-size: 1.55rem; }
+        #customerAuthGate .customer-auth-sub { color: #a3a3b8; margin: 0 0 22px; font-size: .9rem; }
+        #customerAuthGate .form-group { margin-bottom: 14px; }
+        #customerAuthGate label { display:block; margin-bottom:7px; color:#d8d8e5; font-size:.88rem; }
+        #customerAuthGate input { width:100%; box-sizing:border-box; }
+        #customerAuthGate .customer-auth-actions { display:flex; gap:10px; flex-direction:column; margin-top:18px; }
+        #customerAuthGate .customer-auth-switch { margin-top:17px; text-align:center; color:#a3a3b8; font-size:.88rem; }
+        #customerAuthGate .customer-auth-switch button { background:none; border:0; color:#00eaff; cursor:pointer; font-weight:700; }
+        #customerAuthError { color:#ff8585; font-size:.86rem; min-height:18px; margin-top:10px; }
+        #customerAccountBar { position:fixed; right:14px; bottom:14px; z-index:9000; display:none; align-items:center; gap:10px; padding:9px 12px; border-radius:12px; background:#10111b; border:1px solid rgba(0,243,255,.25); color:#fff; box-shadow:0 8px 30px #0007; font-size:.82rem; }
+        #customerAccountBar button { border:0; border-radius:8px; padding:7px 10px; background:#263344; color:#fff; cursor:pointer; }
+        #customerUsersSection { display:none; margin:0 0 20px; padding:18px; border:1px solid rgba(0,243,255,.22); border-radius:12px; background:rgba(255,255,255,.025); }
+        #customerUsersSection .customer-user-row { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; padding:12px 0; border-bottom:1px solid rgba(255,255,255,.08); }
+        #customerUsersSection .customer-user-actions { display:flex; gap:8px; flex-wrap:wrap; }
+        #customerUsersSection button { border:0; border-radius:7px; padding:8px 10px; cursor:pointer; color:#fff; background:#263344; }
+        #customerUsersSection button.reset-pass { background:#087f8c; }
+        @media (max-width:520px) { #customerAuthGate .customer-auth-card { padding:22px 18px; } #customerAccountBar { left:10px; right:10px; justify-content:space-between; } }
     </style>
 
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 </head>
-<body>
+<body class="customer-auth-required">
+
+    <div id="customerAuthGate" role="dialog" aria-modal="true" aria-labelledby="customerAuthTitle">
+        <div class="customer-auth-card">
+            <div style="font-weight:900; letter-spacing:1px; color:#00eaff; margin-bottom:18px;">JRS STORE</div>
+            <h2 id="customerAuthTitle">Acesse sua conta</h2>
+            <p class="customer-auth-sub" id="customerAuthSubtitle">Entre para continuar na loja.</p>
+            <form id="customerAuthForm" onsubmit="submitCustomerAuth(event)">
+                <div class="form-group" id="customerNameGroup" style="display:none;">
+                    <label for="customerName">Nome de usuário</label>
+                    <input class="form-control" id="customerName" type="text" maxlength="32" autocomplete="nickname" placeholder="Como deseja ser chamado?">
+                </div>
+                <div class="form-group">
+                    <label for="customerEmail">E-mail</label>
+                    <input class="form-control" id="customerEmail" type="email" autocomplete="email" required placeholder="seu@email.com">
+                </div>
+                <div class="form-group">
+                    <label for="customerPassword">Senha</label>
+                    <input class="form-control" id="customerPassword" type="password" minlength="6" autocomplete="current-password" required placeholder="Mínimo de 6 caracteres">
+                </div>
+                <div class="customer-auth-actions">
+                    <button class="btn-buy" id="customerAuthSubmit" type="submit">Entrar</button>
+                </div>
+                <div id="customerAuthError" role="alert"></div>
+            </form>
+            <div class="customer-auth-switch" id="customerAuthSwitch">Ainda não tem conta? <button type="button" onclick="setCustomerAuthMode('register')">Criar cadastro</button></div>
+        </div>
+    </div>
+    <div id="customerAccountBar">
+        <span id="customerAccountLabel">Minha conta</span>
+        <button type="button" onclick="customerSignOut()">Sair</button>
+    </div>
 
     <header>
         <div class="header-left">
@@ -2412,6 +2478,11 @@
         <div class="modal-content modal-content-large">
             <i class="fas fa-times close-modal" onclick="closeAdminPanel()"></i>
             <h2 class="section-title" style="margin-bottom: 20px;">Painel</h2>
+            <div id="customerUsersSection">
+                <h3 style="color:#fff; margin-bottom:8px;"><i class="fas fa-users"></i> Clientes cadastrados</h3>
+                <p style="color:#9b9bb0; font-size:.84rem; margin-bottom:12px;">Altere o nome de exibição ou envie um link de redefinição de senha para o e-mail do cliente.</p>
+                <div id="customerUsersList" style="color:#c8c8d8;">Carregando clientes...</div>
+            </div>
 
             <div id="unblockerSection" style="display: none; background: rgba(255,255,255,0.02); border: 1px solid rgba(0,243,255,0.2); border-radius: 10px; padding: 18px; margin-bottom: 20px;">
                 <h3 style="color:#fff; margin-bottom: 8px;"><i class="fas fa-shield-alt"></i> Central de Administração Interno</h3>
@@ -2614,6 +2685,7 @@
         
         firebase.initializeApp(firebaseConfig);
         const database = firebase.database();
+        const auth = firebase.auth();
 
         const JRS_CONFIG = window.JRS_CONFIG || {};
         const WHATSAPP_NUMBER = JRS_CONFIG.whatsappNumber || "5519997663848";
@@ -5850,6 +5922,7 @@
         function openAdminClick() {
             if (isAdminLoggedIn) {
                 refreshAdminViews();
+                if (adminAccessLevel === "owner") loadCustomerProfilesForAdmin();
                 toggleModal('adminPanelModal');
             } else {
                 clearLoginBlockNotice();
@@ -5874,6 +5947,7 @@
                 toggleModal('loginModal');
                 
                 refreshAdminViews();
+                loadCustomerProfilesForAdmin();
                 toggleModal('adminPanelModal');
                 alert("Olá! Seja bem-vindo ao painel de admin.");
                 return;
@@ -5940,6 +6014,167 @@
                 alert("Acesso Negado. Credenciais inválidas.");
             }
         }
+
+
+        // ==================== CONTAS DE CLIENTES ====================
+        let customerAuthMode = 'login';
+        let currentCustomer = null;
+        let customerProfilesCache = {};
+
+        function setCustomerAuthMode(mode) {
+            customerAuthMode = mode === 'register' ? 'register' : 'login';
+            const registering = customerAuthMode === 'register';
+            document.getElementById('customerAuthTitle').textContent = registering ? 'Criar sua conta' : 'Acesse sua conta';
+            document.getElementById('customerAuthSubtitle').textContent = registering ? 'Preencha os dados para se cadastrar na JRS Store.' : 'Entre para continuar na loja.';
+            document.getElementById('customerNameGroup').style.display = registering ? 'block' : 'none';
+            document.getElementById('customerName').required = registering;
+            document.getElementById('customerPassword').autocomplete = registering ? 'new-password' : 'current-password';
+            document.getElementById('customerAuthSubmit').textContent = registering ? 'Criar conta' : 'Entrar';
+            document.getElementById('customerAuthSwitch').innerHTML = registering
+                ? 'Já tem uma conta? <button type="button" onclick="setCustomerAuthMode(\'login\')">Entrar</button>'
+                : 'Ainda não tem conta? <button type="button" onclick="setCustomerAuthMode(\'register\')">Criar cadastro</button>';
+            document.getElementById('customerAuthError').textContent = '';
+        }
+
+        function customerAuthErrorMessage(error) {
+            const code = error && error.code;
+            const messages = {
+                'auth/email-already-in-use': 'Este e-mail já possui cadastro. Entre na sua conta.',
+                'auth/invalid-email': 'Digite um e-mail válido.',
+                'auth/weak-password': 'A senha precisa ter pelo menos 6 caracteres.',
+                'auth/user-not-found': 'Não encontramos uma conta com esse e-mail.',
+                'auth/wrong-password': 'Senha incorreta.',
+                'auth/invalid-credential': 'E-mail ou senha incorretos.',
+                'auth/too-many-requests': 'Muitas tentativas. Aguarde um pouco e tente novamente.',
+                'auth/network-request-failed': 'Falha de conexão. Verifique sua internet.'
+            };
+            return messages[code] || 'Não foi possível concluir. Verifique os dados e tente novamente.';
+        }
+
+        async function submitCustomerAuth(event) {
+            event.preventDefault();
+            const email = document.getElementById('customerEmail').value.trim().toLowerCase();
+            const password = document.getElementById('customerPassword').value;
+            const name = document.getElementById('customerName').value.trim();
+            const errorBox = document.getElementById('customerAuthError');
+            const submit = document.getElementById('customerAuthSubmit');
+            errorBox.textContent = '';
+            submit.disabled = true;
+            submit.textContent = customerAuthMode === 'register' ? 'Criando...' : 'Entrando...';
+            try {
+                if (customerAuthMode === 'register') {
+                    if (name.length < 2) throw new Error('Digite um nome de usuário com pelo menos 2 caracteres.');
+                    const credential = await auth.createUserWithEmailAndPassword(email, password);
+                    await database.ref('customer_profiles/' + credential.user.uid).set({
+                        uid: credential.user.uid,
+                        email: email,
+                        username: name,
+                        createdAt: firebase.database.ServerValue.TIMESTAMP
+                    });
+                } else {
+                    await auth.signInWithEmailAndPassword(email, password);
+                }
+            } catch (error) {
+                errorBox.textContent = error.message && !error.code ? error.message : customerAuthErrorMessage(error);
+            } finally {
+                submit.disabled = false;
+                submit.textContent = customerAuthMode === 'register' ? 'Criar conta' : 'Entrar';
+            }
+        }
+
+        function applyCustomerSession(user, profile) {
+            currentCustomer = user || null;
+            const gate = document.getElementById('customerAuthGate');
+            const bar = document.getElementById('customerAccountBar');
+            if (user) {
+                document.body.classList.remove('customer-auth-required');
+                gate.style.display = 'none';
+                bar.style.display = 'flex';
+                const displayName = (profile && profile.username) || (user.email || 'Cliente').split('@')[0];
+                document.getElementById('customerAccountLabel').textContent = displayName + ' · ' + (user.email || '');
+            } else {
+                document.body.classList.add('customer-auth-required');
+                gate.style.display = 'flex';
+                bar.style.display = 'none';
+                setCustomerAuthMode('login');
+            }
+        }
+
+        async function customerSignOut() {
+            try { await auth.signOut(); }
+            catch (error) { alert('Não foi possível sair da conta. Tente novamente.'); }
+        }
+
+        async function loadCustomerProfilesForAdmin() {
+            const section = document.getElementById('customerUsersSection');
+            const list = document.getElementById('customerUsersList');
+            if (!section || adminAccessLevel !== 'owner' || !isAdminLoggedIn) return;
+            section.style.display = 'block';
+            list.textContent = 'Carregando clientes...';
+            try {
+                const snapshot = await database.ref('customer_profiles').once('value');
+                customerProfilesCache = snapshot.val() || {};
+                renderCustomerProfiles();
+            } catch (error) {
+                list.textContent = 'Não foi possível carregar os clientes. Verifique as regras de acesso do Firebase.';
+            }
+        }
+
+        function renderCustomerProfiles() {
+            const list = document.getElementById('customerUsersList');
+            if (!list) return;
+            const entries = Object.entries(customerProfilesCache || {});
+            if (!entries.length) { list.textContent = 'Ainda não há clientes cadastrados.'; return; }
+            list.innerHTML = entries.map(([uid, profile]) => {
+                const username = escapeHtml(profile.username || 'Cliente');
+                const email = escapeHtml(profile.email || 'E-mail não informado');
+                return `<div class="customer-user-row"><div><strong>${username}</strong><div style="font-size:.82rem;color:#9b9bb0;">${email}</div></div><div class="customer-user-actions"><button type="button" onclick="editCustomerUsername('${uid}')">Alterar nome</button><button type="button" class="reset-pass" onclick="sendCustomerPasswordReset('${encodeURIComponent(profile.email || '')}')">Redefinir senha</button></div></div>`;
+            }).join('');
+        }
+
+        async function editCustomerUsername(uid) {
+            if (adminAccessLevel !== 'owner' || !isAdminLoggedIn) return;
+            const profile = customerProfilesCache[uid];
+            if (!profile) return;
+            const newName = prompt('Digite o novo nome de usuário:', profile.username || '');
+            if (newName === null) return;
+            if (newName.trim().length < 2) { alert('O nome precisa ter pelo menos 2 caracteres.'); return; }
+            try {
+                await database.ref('customer_profiles/' + uid).update({ username: newName.trim() });
+                customerProfilesCache[uid].username = newName.trim();
+                renderCustomerProfiles();
+                alert('Nome do cliente atualizado.');
+            } catch (error) { alert('Não foi possível alterar o nome. Verifique as regras do Firebase.'); }
+        }
+
+        async function sendCustomerPasswordReset(encodedEmail) {
+            if (adminAccessLevel !== 'owner' || !isAdminLoggedIn) return;
+            const email = decodeURIComponent(encodedEmail || '');
+            if (!email) { alert('Este cliente não possui e-mail cadastrado.'); return; }
+            if (!confirm('Enviar um link de redefinição de senha para ' + email + '?')) return;
+            try {
+                await auth.sendPasswordResetEmail(email);
+                alert('Link de redefinição enviado para o e-mail do cliente.');
+            } catch (error) { alert(customerAuthErrorMessage(error)); }
+        }
+
+        auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
+        auth.onAuthStateChanged(async (user) => {
+            if (!user) { applyCustomerSession(null); return; }
+            let profile = null;
+            try {
+                const snapshot = await database.ref('customer_profiles/' + user.uid).once('value');
+                profile = snapshot.val();
+                if (!profile) {
+                    profile = { uid: user.uid, email: user.email || '', username: (user.email || 'Cliente').split('@')[0], createdAt: firebase.database.ServerValue.TIMESTAMP };
+                    await database.ref('customer_profiles/' + user.uid).set(profile);
+                }
+            } catch (error) {
+                profile = { username: (user.email || 'Cliente').split('@')[0] };
+            }
+            applyCustomerSession(user, profile);
+        });
+        // ================== FIM DAS CONTAS DE CLIENTES ==================
 
         // Inicializa a UI do carrinho salvo no localStorage imediatamente
         updateCartUI(false);
