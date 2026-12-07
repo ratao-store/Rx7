@@ -2218,6 +2218,7 @@
                 </div>
                 <div class="customer-auth-actions">
                     <button class="btn-buy" id="customerAuthSubmit" type="submit">Entrar</button>
+                    <button class="btn-buy" type="button" style="background:#fff;color:#222;" onclick="signInWithGoogle()"><i class="fab fa-google"></i> Entrar com Google</button>
                 </div>
                 <div id="customerAuthError" role="alert"></div>
             </form>
@@ -2480,7 +2481,8 @@
             <h2 class="section-title" style="margin-bottom: 20px;">Painel</h2>
             <div id="customerUsersSection">
                 <h3 style="color:#fff; margin-bottom:8px;"><i class="fas fa-users"></i> Clientes cadastrados</h3>
-                <p style="color:#9b9bb0; font-size:.84rem; margin-bottom:12px;">Altere o nome de exibição ou envie um link de redefinição de senha para o e-mail do cliente.</p>
+                <p style="color:#9b9bb0; font-size:.84rem; margin-bottom:12px;">Pesquise pelo nome de usuário, altere o nome, bloqueie o acesso à loja ou envie um link de redefinição de senha.</p>
+                <input id="customerSearchInput" class="form-control" type="search" placeholder="Pesquisar cliente pelo nome de usuário..." oninput="filterCustomerProfiles()" style="margin-bottom:12px;max-width:100%;">
                 <div id="customerUsersList" style="color:#c8c8d8;">Carregando clientes...</div>
             </div>
 
@@ -2686,6 +2688,8 @@
         firebase.initializeApp(firebaseConfig);
         const database = firebase.database();
         const auth = firebase.auth();
+        const OWNER_EMAIL = 'ruanf7627@gmail.com';
+        const googleProvider = new firebase.auth.GoogleAuthProvider();
 
         const JRS_CONFIG = window.JRS_CONFIG || {};
         const WHATSAPP_NUMBER = JRS_CONFIG.whatsappNumber || "5519997663848";
@@ -2699,6 +2703,10 @@
         document.getElementById('mainWhatsappBtn').href = `https://api.whatsapp.com/send?phone=${WHATSAPP_NUMBER}&text=Olá! Estou no site da JRS Store e gostaria de tirar uma dúvida.`;
 
         const CART_STORAGE_KEY = "jrs_store_cart_v1";
+        let cartCloudReady = false;
+        let cartCloudApplying = false;
+        let cartCloudRef = null;
+        let cartCloudListener = null;
 
         let products = [];
         let announcements = [];
@@ -2745,6 +2753,9 @@
                     discount: parseInt(item.discount) || 0
                 }));
                 localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(lightweightCart));
+                if (currentCustomer && cartCloudReady && cartCloudRef && !cartCloudApplying) {
+                    cartCloudRef.set(lightweightCart).catch(error => console.warn('Falha ao sincronizar carrinho:', error));
+                }
             } catch (e) {
                 console.warn("Não foi possível salvar o carrinho no armazenamento local:", e);
             }
@@ -5920,6 +5931,12 @@
         }
 
         function openAdminClick() {
+            if (currentCustomer && currentCustomer.email && currentCustomer.email.toLowerCase() === OWNER_EMAIL && isOwnerGoogleAuthenticated) {
+                isAdminLoggedIn = true;
+                adminAccessLevel = 'owner';
+                loggedAdminUsername = OWNER_EMAIL;
+                if (!currentSessionId) currentSessionId = generateAdminSessionId();
+            }
             if (isAdminLoggedIn) {
                 refreshAdminViews();
                 if (adminAccessLevel === "owner") loadCustomerProfilesForAdmin();
@@ -5939,17 +5956,7 @@
             const ownerUser = ((JRS_CONFIG.owner && JRS_CONFIG.owner.user) || "").trim().toLowerCase();
             const ownerPass = ((JRS_CONFIG.owner && JRS_CONFIG.owner.pass) || "").trim();
             if (ownerUser && ownerPass && user === ownerUser && pass === ownerPass) {
-                isAdminLoggedIn = true;
-                adminAccessLevel = "owner";
-                loggedAdminUsername = user;
-                currentSessionId = generateAdminSessionId();
-                document.getElementById('loginForm').reset();
-                toggleModal('loginModal');
-                
-                refreshAdminViews();
-                loadCustomerProfilesForAdmin();
-                toggleModal('adminPanelModal');
-                alert("Olá! Seja bem-vindo ao painel de admin.");
+                alert("A conta da dona agora entra pelo botão Google usando o e-mail autorizado. Os logins de equipe continuam funcionando normalmente.");
                 return;
             }
 
@@ -6105,50 +6112,79 @@
             catch (error) { alert('Não foi possível sair da conta. Tente novamente.'); }
         }
 
-        async function loadCustomerProfilesForAdmin() {
+        async function loadCustomerProfilesForAdmin(searchTerm = '') {
             const section = document.getElementById('customerUsersSection');
             const list = document.getElementById('customerUsersList');
-            if (!section || adminAccessLevel !== 'owner' || !isAdminLoggedIn) return;
+            if (!section || adminAccessLevel !== 'owner' || !isAdminLoggedIn || !isOwnerGoogleAuthenticated) return;
             section.style.display = 'block';
             list.textContent = 'Carregando clientes...';
             try {
                 const snapshot = await database.ref('customer_profiles').once('value');
-                customerProfilesCache = snapshot.val() || {};
+                const allProfiles = snapshot.val() || {};
+                const term = (searchTerm || '').trim().toLocaleLowerCase('pt-BR');
+                customerProfilesCache = {};
+                Object.entries(allProfiles).forEach(([uid, profile]) => {
+                    const username = String(profile?.username || profile?.displayName || '').toLocaleLowerCase('pt-BR');
+                    const email = String(profile?.email || '').toLocaleLowerCase('pt-BR');
+                    if (!term || username.includes(term) || email.includes(term)) customerProfilesCache[uid] = { ...profile, uid };
+                });
                 renderCustomerProfiles();
             } catch (error) {
-                list.textContent = 'Não foi possível carregar os clientes. Verifique as regras de acesso do Firebase.';
+                console.error('Falha ao carregar clientes:', error);
+                list.textContent = 'Não foi possível carregar os clientes. Verifique as regras do Realtime Database.';
             }
+        }
+
+        let customerSearchTimer = null;
+        function filterCustomerProfiles() {
+            const term = (document.getElementById('customerSearchInput')?.value || '').trim();
+            clearTimeout(customerSearchTimer);
+            customerSearchTimer = setTimeout(() => loadCustomerProfilesForAdmin(term), 300);
         }
 
         function renderCustomerProfiles() {
             const list = document.getElementById('customerUsersList');
             if (!list) return;
             const entries = Object.entries(customerProfilesCache || {});
-            if (!entries.length) { list.textContent = 'Ainda não há clientes cadastrados.'; return; }
+            if (!entries.length) { list.textContent = 'Nenhum cliente encontrado.'; return; }
             list.innerHTML = entries.map(([uid, profile]) => {
-                const username = escapeHtml(profile.username || 'Cliente');
+                const username = escapeHtml(profile.username || profile.displayName || 'Cliente');
                 const email = escapeHtml(profile.email || 'E-mail não informado');
-                return `<div class="customer-user-row"><div><strong>${username}</strong><div style="font-size:.82rem;color:#9b9bb0;">${email}</div></div><div class="customer-user-actions"><button type="button" onclick="editCustomerUsername('${uid}')">Alterar nome</button><button type="button" class="reset-pass" onclick="sendCustomerPasswordReset('${encodeURIComponent(profile.email || '')}')">Redefinir senha</button></div></div>`;
+                const blocked = !!profile.disabled;
+                return `<div class="customer-user-row"><div><strong>${username}</strong><div style="font-size:.82rem;color:#9b9bb0;">${email}</div><div style="font-size:.78rem;color:${blocked ? '#ff8585' : '#6ee7b7'};">${blocked ? 'Acesso bloqueado' : 'Acesso liberado'}</div></div><div class="customer-user-actions"><button type="button" onclick="editCustomerUsername('${uid}')">Alterar nome</button><button type="button" class="reset-pass" onclick="sendCustomerPasswordReset('${encodeURIComponent(profile.email || '')}')">Redefinir senha</button><button type="button" style="background:${blocked ? '#087f5b' : '#a83245'}" onclick="setCustomerBlocked('${uid}',${!blocked})">${blocked ? 'Desbloquear' : 'Bloquear'}</button></div></div>`;
             }).join('');
         }
 
+        async function setCustomerBlocked(uid, blocked) {
+            if (adminAccessLevel !== 'owner' || !isAdminLoggedIn || !isOwnerGoogleAuthenticated) return;
+            const customer = customerProfilesCache[uid];
+            const action = blocked ? 'bloquear' : 'desbloquear';
+            if (!confirm(`Tem certeza que deseja ${action} ${customer?.username || customer?.email || 'este cliente'}?`)) return;
+            try {
+                await database.ref('customer_profiles/' + uid).update({ disabled: !!blocked, updatedAt: firebase.database.ServerValue.TIMESTAMP });
+                if (customerProfilesCache[uid]) customerProfilesCache[uid].disabled = !!blocked;
+                renderCustomerProfiles();
+                alert(blocked ? 'Bloqueio registrado no perfil. A validação no plano Spark é apenas pelo site e não impede um usuário determinado de contornar o bloqueio.' : 'Bloqueio removido do perfil.');
+            } catch (error) { console.error(error); alert('Não foi possível alterar o bloqueio. Verifique as regras do Realtime Database.'); }
+        }
+
         async function editCustomerUsername(uid) {
-            if (adminAccessLevel !== 'owner' || !isAdminLoggedIn) return;
+            if (adminAccessLevel !== 'owner' || !isAdminLoggedIn || !isOwnerGoogleAuthenticated) return;
             const profile = customerProfilesCache[uid];
             if (!profile) return;
             const newName = prompt('Digite o novo nome de usuário:', profile.username || '');
             if (newName === null) return;
             if (newName.trim().length < 2) { alert('O nome precisa ter pelo menos 2 caracteres.'); return; }
             try {
-                await database.ref('customer_profiles/' + uid).update({ username: newName.trim() });
+                await database.ref('customer_profiles/' + uid).update({ username: newName.trim(), updatedAt: firebase.database.ServerValue.TIMESTAMP });
                 customerProfilesCache[uid].username = newName.trim();
                 renderCustomerProfiles();
                 alert('Nome do cliente atualizado.');
-            } catch (error) { alert('Não foi possível alterar o nome. Verifique as regras do Firebase.'); }
+            } catch (error) { console.error(error); alert('Não foi possível alterar o nome. Verifique as regras do Realtime Database.'); }
         }
 
         async function sendCustomerPasswordReset(encodedEmail) {
-            if (adminAccessLevel !== 'owner' || !isAdminLoggedIn) return;
+            if (adminAccessLevel !== 'owner' || !isAdminLoggedIn || !isOwnerGoogleAuthenticated) return;
             const email = decodeURIComponent(encodedEmail || '');
             if (!email) { alert('Este cliente não possui e-mail cadastrado.'); return; }
             if (!confirm('Enviar um link de redefinição de senha para ' + email + '?')) return;
@@ -6158,21 +6194,102 @@
             } catch (error) { alert(customerAuthErrorMessage(error)); }
         }
 
+        let isOwnerGoogleAuthenticated = false;
+
+        async function signInWithGoogle() {
+            const errorBox = document.getElementById('customerAuthError');
+            errorBox.textContent = '';
+            try {
+                const credential = await auth.signInWithPopup(googleProvider);
+                const user = credential.user;
+                const isGoogleProvider = (user.providerData || []).some(item => item.providerId === 'google.com');
+                if ((user.email || '').toLowerCase() !== OWNER_EMAIL || !isGoogleProvider) {
+                    errorBox.textContent = 'Esta conta Google não está autorizada como conta proprietária da loja.';
+                    await auth.signOut();
+                }
+            } catch (error) {
+                errorBox.textContent = customerAuthErrorMessage(error);
+            }
+        }
+
+        function stopCartCloudSync() {
+            if (cartCloudRef && cartCloudListener) cartCloudRef.off('value', cartCloudListener);
+            cartCloudRef = null; cartCloudListener = null; cartCloudReady = false;
+        }
+
+        async function startCartCloudSync(user) {
+            stopCartCloudSync();
+            cartCloudRef = database.ref('customer_carts/' + user.uid);
+            try {
+                const initial = await cartCloudRef.once('value');
+                const cloudCart = initial.val();
+                cartCloudApplying = true;
+                if (Array.isArray(cloudCart)) {
+                    cart = cloudCart;
+                    localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cloudCart));
+                } else {
+                    saveCartToStorage(); // migra o carrinho local apenas se ainda não existir carrinho na nuvem
+                    await cartCloudRef.set(cart);
+                }
+                cartCloudApplying = false;
+                cartCloudReady = true;
+                updateCartUI(false);
+                cartCloudListener = snapshot => {
+                    const value = snapshot.val();
+                    if (!Array.isArray(value)) return;
+                    cartCloudApplying = true;
+                    cart = value;
+                    localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(value));
+                    cartCloudApplying = false;
+                    syncCartWithLiveProducts();
+                    updateCartUI(false);
+                };
+                cartCloudRef.on('value', cartCloudListener);
+            } catch (error) {
+                cartCloudApplying = false;
+                console.warn('Não foi possível sincronizar o carrinho na nuvem:', error);
+            }
+        }
+
         auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
         auth.onAuthStateChanged(async (user) => {
-            if (!user) { applyCustomerSession(null); return; }
+            stopCartCloudSync();
+            if (!user) {
+                isOwnerGoogleAuthenticated = false;
+                if (adminAccessLevel === 'owner') endAdminSession();
+                cart = [];
+                try { localStorage.setItem(CART_STORAGE_KEY, '[]'); } catch (e) {}
+                updateCartUI(false);
+                applyCustomerSession(null);
+                return;
+            }
             let profile = null;
             try {
                 const snapshot = await database.ref('customer_profiles/' + user.uid).once('value');
                 profile = snapshot.val();
                 if (!profile) {
-                    profile = { uid: user.uid, email: user.email || '', username: (user.email || 'Cliente').split('@')[0], createdAt: firebase.database.ServerValue.TIMESTAMP };
+                    profile = { uid: user.uid, email: user.email || '', username: (user.displayName || (user.email || 'Cliente').split('@')[0]), createdAt: firebase.database.ServerValue.TIMESTAMP };
                     await database.ref('customer_profiles/' + user.uid).set(profile);
                 }
-            } catch (error) {
-                profile = { username: (user.email || 'Cliente').split('@')[0] };
+            } catch (error) { profile = { username: user.displayName || (user.email || 'Cliente').split('@')[0] }; }
+
+            if (profile && profile.disabled === true) {
+                applyCustomerSession(null);
+                await auth.signOut();
+                alert('O acesso desta conta foi marcado como bloqueado pela administração da loja.');
+                return;
+            }
+
+            isOwnerGoogleAuthenticated = false;
+            const isGoogleProvider = (user.providerData || []).some(item => item.providerId === 'google.com');
+            if ((user.email || '').toLowerCase() === OWNER_EMAIL && isGoogleProvider) {
+                isOwnerGoogleAuthenticated = true;
+                isAdminLoggedIn = true; adminAccessLevel = 'owner';
+                loggedAdminUsername = OWNER_EMAIL;
+                if (!currentSessionId) currentSessionId = generateAdminSessionId();
             }
             applyCustomerSession(user, profile);
+            await startCartCloudSync(user);
         });
         // ================== FIM DAS CONTAS DE CLIENTES ==================
 
