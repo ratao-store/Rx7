@@ -2583,7 +2583,7 @@
                                 <select id="teamRole" class="form-control" required>
                                     <option value="stock_assistant">Repositor</option>
                                     <option value="attendant">Entregador</option>
-                                    <option value="store_manager">Gerente</option>
+                                    <option value="store_manager">Supervisor</option>
                                     <option value="unblocker">Suporte</option>
                                 </select>
                             </div>
@@ -2596,10 +2596,10 @@
                 </div>
             </div>
 
-            <!-- GERENCIAMENTO DE COMUNICADOS (APENAS DONO E GERENTE) -->
+            <!-- GERENCIAMENTO DE COMUNICADOS (APENAS DONO E Supervisor) -->
             <div id="announcementsAdminSection" class="announcements-admin-section" style="display: none;">
                 <h3 style="color:#fff; margin: 0;"><i class="fas fa-bullhorn"></i> Gerenciar Comunicados</h3>
-                <p style="font-size:0.8rem; color:#8a8aa3; margin-top:4px;">Disponível apenas para Dono e Gerente.</p>
+                <p style="font-size:0.8rem; color:#8a8aa3; margin-top:4px;">Disponível apenas para Dono e Supervisor.</p>
                 <div class="announcements-admin-grid">
                     <form id="announcementForm" onsubmit="handleAnnouncementSubmit(event)">
                         <input type="text" id="editAnnouncementId" style="display:none; visibility:hidden;">
@@ -2823,7 +2823,7 @@
             owner: "Dono",
             stock_assistant: "Repositor",
             attendant: "Entregador",
-            store_manager: "Gerente",
+            store_manager: "Supervisor",
             unblocker: "Suporte"
         };
 
@@ -2858,7 +2858,7 @@
 
         function loadEditAnnouncement(idFb) {
             if (!canManageAnnouncements()) {
-                alert("Apenas Dono e Gerente podem editar comunicados.");
+                alert("Apenas Dono e Supervisor podem editar comunicados.");
                 return;
             }
             const item = announcements.find(a => a.id_fb === idFb);
@@ -2874,7 +2874,7 @@
         async function handleAnnouncementSubmit(e) {
             e.preventDefault();
             if (!canManageAnnouncements()) {
-                alert("Apenas Dono e Gerente podem adicionar ou editar comunicados.");
+                alert("Apenas Dono e Supervisor podem adicionar ou editar comunicados.");
                 return;
             }
 
@@ -2929,7 +2929,7 @@
 
         function deleteAnnouncement(idFb) {
             if (!canManageAnnouncements()) {
-                alert("Apenas Dono e Gerente podem remover comunicados.");
+                alert("Apenas Dono e Supervisor podem remover comunicados.");
                 return;
             }
             const item = announcements.find(a => a.id_fb === idFb);
@@ -3095,7 +3095,7 @@
             }
 
             if (isManagerTemp) {
-                hintEl.innerText = "Gerente: bloqueio temporário de no máximo 5 dias (ou apenas horas), permitido apenas para Repositor e Entregador.";
+                hintEl.innerText = "Supervisor: bloqueio temporário de no máximo 5 dias (ou apenas horas), permitido apenas para Repositor e Entregador.";
             } else if (isSupport) {
                 hintEl.innerText = "Suporte: bloqueio temporário de no máximo 5 dias (ou apenas horas). Não permite bloqueio permanente.";
             } else {
@@ -3437,7 +3437,7 @@
                             if (isNaN(h) || h < 0) h = 0;
 
                             const isCappedAtFiveDays = isSupport || isManagerTemp;
-                            const capRoleLabel = isManagerTemp ? "O gerente" : "O suporte";
+                            const capRoleLabel = isManagerTemp ? "O Supervisor" : "O suporte";
 
                             if (isCappedAtFiveDays && d > 5) {
                                 alert(`${capRoleLabel} só pode bloquear temporariamente por no máximo 5 dias.`);
@@ -3684,7 +3684,7 @@
                     const left = Math.max(0, maxLimit - used);
                     banner.style.display = "block";
                     banner.className = left === 0 ? "daily-limit-banner warn" : "daily-limit-banner";
-                    banner.innerHTML = `<strong>Limite diário (Gerente):</strong> ${used}/${maxLimit} produtos adicionados hoje (${left} restante${left === 1 ? "" : "s"}).`;
+                    banner.innerHTML = `<strong>Limite diário (Supervisor):</strong> ${used}/${maxLimit} produtos adicionados hoje (${left} restante${left === 1 ? "" : "s"}).`;
                 } else {
                     banner.style.display = "none";
                 }
@@ -3808,7 +3808,7 @@
             const member = teamMembers[key];
             const targetRole = member ? (member.role || "stock_assistant") : "";
             if (!member || !canManagerBlockMember(member) || !["stock_assistant", "attendant"].includes(targetRole)) {
-                alert("O Gerente só pode bloquear temporariamente contas de Repositor e Entregador (nunca Suporte, outro Gerente ou Dono).");
+                alert("O Supervisor só pode bloquear temporariamente contas de Repositor e Entregador (nunca Suporte, outro Supervisor ou Dono).");
                 return;
             }
             if (hasAnyAccountLock(member)) {
@@ -3833,7 +3833,7 @@
                 targetRoleLabel,
                 actorName,
                 actorRoleLabel,
-                auditPrefix: "Gerente ",
+                auditPrefix: "Supervisor ",
                 title: `Bloquear Temporariamente ${targetName}`,
                 subtitle: `Bloqueio temporário de login para ${targetName} (${targetRoleLabel}) — máximo de 5 dias (ou horas) e motivo:`
             });
@@ -4194,10 +4194,10 @@
                 username: "JRS Store Bot",
                 embeds: [{
                     title: "🚨 ALERTA DE SEGURANÇA: EXCLUSÃO EM MASSA DE PRODUTOS!",
-                    description: `O Gerente **${formatDisplayName(managerUsername)}** apagou vários produtos em pouco tempo e foi **BLOQUEADO** e desconectado automaticamente.`,
+                    description: `O Supervisor **${formatDisplayName(managerUsername)}** apagou vários produtos em pouco tempo e foi **BLOQUEADO** e desconectado automaticamente.`,
                     color: 16711765,
                     fields: [
-                        { name: "👤 Gerente", value: `\`${formatDisplayName(managerUsername)}\``, inline: true },
+                        { name: "👤 Supervisor", value: `\`${formatDisplayName(managerUsername)}\``, inline: true },
                         { name: "🔒 Status no Painel", value: "**BLOQUEADO / DESLOGADO**", inline: true },
                         { name: "📝 Motivo", value: `\`\`\`${blockReason}\`\`\``, inline: false }
                     ],
@@ -4271,7 +4271,7 @@
 
             if (adminAccessLevel === "store_manager") {
                 if (!canManagerBlockMember(member)) {
-                    alert("O Gerente só pode bloquear contas de Repositor e Entregador.");
+                    alert("O Supervisor só pode bloquear contas de Repositor e Entregador.");
                     return;
                 }
 
@@ -4296,13 +4296,13 @@
                         targetRoleLabel,
                         actorName,
                         actorRoleLabel,
-                        auditPrefix: "Gerente ",
+                        auditPrefix: "Supervisor ",
                         title: `Bloquear ${targetName}`,
                         subtitle: `Bloqueios marcados: ${activeLocks.join(", ")}. Escreva o motivo abaixo:`
                     });
                 } else {
                     database.ref(`team_members/${key}`).update(payload).then(() => {
-                        recordAuditLog(`Gerente removeu bloqueios de ${targetName}`, "other");
+                        recordAuditLog(`Supervisor removeu bloqueios de ${targetName}`, "other");
                         alert(`Bloqueios de ${targetName} removidos!`);
                     });
                 }
@@ -5063,7 +5063,7 @@
                         <select class="role-edit-select" onchange="updateTeamMemberRole('${key}', this.value)" title="Editar nível da conta">
                             <option value="stock_assistant" ${roleKey === "stock_assistant" ? "selected" : ""}>Repositor</option>
                             <option value="attendant" ${roleKey === "attendant" ? "selected" : ""}>Entregador</option>
-                            <option value="store_manager" ${roleKey === "store_manager" ? "selected" : ""}>Gerente</option>
+                            <option value="store_manager" ${roleKey === "store_manager" ? "selected" : ""}>Supervisor</option>
                             <option value="unblocker" ${roleKey === "unblocker" ? "selected" : ""}>Suporte</option>
                         </select>
                     `
@@ -5403,7 +5403,7 @@
                         const maxLimit = ROLE_DAILY_LIMITS.store_manager;
                         const addedToday = getDailyCount(loggedAdminUsername, "addedProducts");
                         if (addedToday >= maxLimit) {
-                            alert(`Limite diário atingido: O Gerente pode adicionar no máximo ${maxLimit} produtos por dia.`);
+                            alert(`Limite diário atingido: O Supervisor pode adicionar no máximo ${maxLimit} produtos por dia.`);
                             return;
                         }
                     }
