@@ -5931,12 +5931,24 @@
         }
 
         function openAdminClick() {
-            if (currentCustomer && currentCustomer.email && currentCustomer.email.toLowerCase() === OWNER_EMAIL && isOwnerGoogleAuthenticated) {
+            // Verifica a sessão atual do Firebase antes de mostrar a tela de login.
+            // Isso evita a corrida em que o atalho é pressionado antes de onAuthStateChanged terminar.
+            const firebaseUser = auth && auth.currentUser ? auth.currentUser : null;
+            const isOwnerGoogleSession = !!(
+                firebaseUser &&
+                (firebaseUser.email || '').toLowerCase() === OWNER_EMAIL &&
+                (firebaseUser.providerData || []).some(item => item.providerId === 'google.com')
+            );
+
+            if (isOwnerGoogleSession) {
+                currentCustomer = firebaseUser;
+                isOwnerGoogleAuthenticated = true;
                 isAdminLoggedIn = true;
                 adminAccessLevel = 'owner';
                 loggedAdminUsername = OWNER_EMAIL;
                 if (!currentSessionId) currentSessionId = generateAdminSessionId();
             }
+
             if (isAdminLoggedIn) {
                 refreshAdminViews();
                 if (adminAccessLevel === "owner") loadCustomerProfilesForAdmin();
@@ -6053,9 +6065,17 @@
                 'auth/wrong-password': 'Senha incorreta.',
                 'auth/invalid-credential': 'E-mail ou senha incorretos.',
                 'auth/too-many-requests': 'Muitas tentativas. Aguarde um pouco e tente novamente.',
-                'auth/network-request-failed': 'Falha de conexão. Verifique sua internet.'
+                'auth/network-request-failed': 'Falha de conexão. Verifique sua internet.',
+                'auth/unauthorized-domain': 'Este endereço do site não está autorizado no Firebase. Adicione o domínio do GitHub Pages em Authentication > Configurações > Domínios autorizados.',
+                'auth/operation-not-allowed': 'O login com Google não está ativado no Firebase Authentication.',
+                'auth/popup-blocked': 'O navegador bloqueou a janela do Google. Permita pop-ups para este site e tente novamente.',
+                'auth/popup-closed-by-user': 'A janela do Google foi fechada antes de concluir o login.',
+                'auth/cancelled-popup-request': 'Já existe uma janela de login aberta. Conclua ou feche essa janela.',
+                'auth/account-exists-with-different-credential': 'Este e-mail já está cadastrado usando outro método de login.',
+                'auth/credential-already-in-use': 'Esta conta Google já está vinculada a outra conta.',
+                'auth/invalid-api-key': 'A chave de configuração do Firebase está inválida. Confira a configuração do projeto.'
             };
-            return messages[code] || 'Não foi possível concluir. Verifique os dados e tente novamente.';
+            return messages[code] || ('Falha no login Google' + (code ? ' (' + code + ')' : '') + '. ' + ((error && error.message) || 'Tente novamente.'));
         }
 
         async function submitCustomerAuth(event) {
@@ -6198,19 +6218,74 @@
 
         async function signInWithGoogle() {
             const errorBox = document.getElementById('customerAuthError');
-            errorBox.textContent = '';
+            const googleButton = document.querySelector('#customerAuthGate button[onclick="signInWithGoogle()"]');
+            if (errorBox) errorBox.textContent = '';
+            if (googleButton) { googleButton.disabled = true; googleButton.dataset.originalText = googleButton.innerHTML; googleButton.textContent = 'Conectando ao Google...'; }
             try {
-                const credential = await auth.signInWithPopup(googleProvider);
-                const user = credential.user;
-                const isGoogleProvider = (user.providerData || []).some(item => item.providerId === 'google.com');
-                if ((user.email || '').toLowerCase() !== OWNER_EMAIL || !isGoogleProvider) {
-                    errorBox.textContent = 'Esta conta Google não está autorizada como conta proprietária da loja.';
-                    await auth.signOut();
+                googleProvider.setCustomParameters({ prompt: 'select_account' });
+                let credential;
+                try {
+                    credential = await auth.signInWithPopup(googleProvider);
+                } catch (popupError) {
+                    // Em navegadores que bloqueiam pop-up, usa o fluxo de redirecionamento do Firebase.
+                    if (popupError && popupError.code === 'auth/popup-blocked') {
+                        await auth.signInWithRedirect(googleProvider);
+                        return;
+                    }
+                    throw popupError;
                 }
+                const user = credential && credential.user;
+                const isGoogleProvider = !!(user && (user.providerData || []).some(item => item.providerId === 'google.com'));
+                if (!user || (user.email || '').toLowerCase() !== OWNER_EMAIL || !isGoogleProvider) {
+                    if (errorBox) errorBox.textContent = 'A conta Google conectada não é a conta proprietária autorizada para esta loja.';
+                    await auth.signOut();
+                    return;
+                }
+                // Libera o painel imediatamente; o listener do Firebase continua carregando o perfil/carrinho.
+                currentCustomer = user;
+                isOwnerGoogleAuthenticated = true;
+                isAdminLoggedIn = true;
+                adminAccessLevel = 'owner';
+                loggedAdminUsername = OWNER_EMAIL;
+                if (!currentSessionId) currentSessionId = generateAdminSessionId();
+                applyCustomerSession(user, { username: user.displayName || OWNER_EMAIL.split('@')[0] });
+                const loginModal = document.getElementById('loginModal');
+                const adminModal = document.getElementById('adminPanelModal');
+                if (loginModal) loginModal.style.display = 'none';
+                if (adminModal) adminModal.style.display = 'flex';
+                refreshAdminViews();
+                loadCustomerProfilesForAdmin();
             } catch (error) {
-                errorBox.textContent = customerAuthErrorMessage(error);
+                console.error('Erro no login Google Firebase:', error);
+                if (errorBox) errorBox.textContent = customerAuthErrorMessage(error);
+            } finally {
+                if (googleButton) { googleButton.disabled = false; googleButton.innerHTML = googleButton.dataset.originalText || '<i class="fab fa-google"></i> Entrar com Google'; }
             }
         }
+
+        // Recupera o resultado quando o Firebase retorna do login Google por redirecionamento.
+        auth.getRedirectResult().then(async result => {
+            if (!result || !result.user) return;
+            const user = result.user;
+            const isGoogleProvider = (user.providerData || []).some(item => item.providerId === 'google.com');
+            if ((user.email || '').toLowerCase() !== OWNER_EMAIL || !isGoogleProvider) {
+                const box = document.getElementById('customerAuthError');
+                if (box) box.textContent = 'A conta Google conectada não é a conta proprietária autorizada para esta loja.';
+                await auth.signOut();
+                return;
+            }
+            currentCustomer = user;
+            isOwnerGoogleAuthenticated = true;
+            isAdminLoggedIn = true;
+            adminAccessLevel = 'owner';
+            loggedAdminUsername = OWNER_EMAIL;
+            if (!currentSessionId) currentSessionId = generateAdminSessionId();
+            applyCustomerSession(user, { username: user.displayName || OWNER_EMAIL.split('@')[0] });
+        }).catch(error => {
+            console.error('Erro ao retornar do login Google:', error);
+            const box = document.getElementById('customerAuthError');
+            if (box) box.textContent = customerAuthErrorMessage(error);
+        });
 
         function stopCartCloudSync() {
             if (cartCloudRef && cartCloudListener) cartCloudRef.off('value', cartCloudListener);
