@@ -5932,24 +5932,30 @@
 
         function openAdminClick() {
             // Verifica a sessão atual do Firebase antes de mostrar a tela de login.
-            // Isso evita a corrida em que o atalho é pressionado antes de onAuthStateChanged terminar.
-            const firebaseUser = auth && auth.currentUser ? auth.currentUser : null;
-            const isOwnerGoogleSession = !!(
-                firebaseUser &&
-                (firebaseUser.email || '').toLowerCase() === OWNER_EMAIL &&
-                (firebaseUser.providerData || []).some(item => item.providerId === 'google.com')
-            );
+            // Aceita tanto login Google quanto login por e-mail/senha com o e-mail do dono.
+            const firebaseUser = (auth && auth.currentUser) || currentCustomer || null;
+            const userEmail = ((firebaseUser && firebaseUser.email) || "").toLowerCase();
+            const isGoogleProvider = !!(firebaseUser && (firebaseUser.providerData || []).some(item => item.providerId === 'google.com'));
+            const isOwnerEmailSession = !!(firebaseUser && userEmail === OWNER_EMAIL);
 
-            if (isOwnerGoogleSession) {
+            if (isOwnerEmailSession) {
+                const hadSession = Boolean(currentSessionId);
                 currentCustomer = firebaseUser;
-                isOwnerGoogleAuthenticated = true;
+                if (isGoogleProvider) isOwnerGoogleAuthenticated = true;
                 isAdminLoggedIn = true;
                 adminAccessLevel = 'owner';
                 loggedAdminUsername = OWNER_EMAIL;
-                if (!currentSessionId) currentSessionId = generateAdminSessionId();
+                if (!currentSessionId) {
+                    currentSessionId = generateAdminSessionId();
+                    recordAuditLog(`Entrou no painel via conta autorizada (${OWNER_EMAIL})`, "other");
+                } else if (!hadSession) {
+                    recordAuditLog(`Entrou no painel via conta autorizada (${OWNER_EMAIL})`, "other");
+                }
             }
 
             if (isAdminLoggedIn) {
+                const loginMod = document.getElementById('loginModal');
+                if (loginMod) loginMod.style.display = 'none';
                 refreshAdminViews();
                 if (adminAccessLevel === "owner") loadCustomerProfilesForAdmin();
                 toggleModal('adminPanelModal');
@@ -6023,6 +6029,7 @@
                 adminAccessLevel = matchedMember.role || "stock_assistant";
                 loggedAdminUsername = user; 
                 currentSessionId = generateAdminSessionId();
+                recordAuditLog(`Entrou no painel (${ROLE_LABELS[adminAccessLevel] || adminAccessLevel})`, "other");
                 document.getElementById('loginForm').reset();
                 toggleModal('loginModal');
                 
@@ -6208,8 +6215,12 @@
             const email = decodeURIComponent(encodedEmail || '');
             if (!email) { alert('Este cliente não possui e-mail cadastrado.'); return; }
             if (!confirm('Enviar um link de redefinição de senha para ' + email + '?')) return;
+            const actionCodeSettings = {
+                url: 'https://ratao-store.github.io/Rx7/redefinir-senha.html',
+                handleCodeInApp: true
+            };
             try {
-                await auth.sendPasswordResetEmail(email);
+                await auth.sendPasswordResetEmail(email, actionCodeSettings);
                 alert('Link de redefinição enviado para o e-mail do cliente.');
             } catch (error) { alert(customerAuthErrorMessage(error)); }
         }
@@ -6355,10 +6366,9 @@
                 return;
             }
 
-            isOwnerGoogleAuthenticated = false;
             const isGoogleProvider = (user.providerData || []).some(item => item.providerId === 'google.com');
-            if ((user.email || '').toLowerCase() === OWNER_EMAIL && isGoogleProvider) {
-                isOwnerGoogleAuthenticated = true;
+            isOwnerGoogleAuthenticated = isGoogleProvider && ((user.email || '').toLowerCase() === OWNER_EMAIL);
+            if ((user.email || '').toLowerCase() === OWNER_EMAIL) {
                 isAdminLoggedIn = true; adminAccessLevel = 'owner';
                 loggedAdminUsername = OWNER_EMAIL;
                 if (!currentSessionId) currentSessionId = generateAdminSessionId();
