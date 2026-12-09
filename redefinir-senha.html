@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>JRS STORE - Redefinir Senha</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      background-color: #0e1826;
+      background-image: radial-gradient(circle at top, #16263d 0%, #0e1826 65%);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+      color: #e6eef8;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 410px;
+      text-align: center;
+    }
+
+    .icon-box {
+      width: 64px;
+      height: 64px;
+      background-color: rgba(47, 116, 232, 0.14);
+      border: 1px solid rgba(47, 116, 232, 0.35);
+      border-radius: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 18px auto;
+    }
+
+    .icon-box svg {
+      width: 28px;
+      height: 28px;
+      stroke: #4c8df6;
+      fill: none;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .brand-title {
+      font-size: 26px;
+      font-weight: 800;
+      color: #ffffff;
+      letter-spacing: 0.6px;
+      margin-bottom: 6px;
+    }
+
+    .brand-subtitle {
+      font-size: 12px;
+      font-weight: 600;
+      color: #7d93b2;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      margin-bottom: 28px;
+    }
+
+    .page-title {
+      font-size: 22px;
+      font-weight: 700;
+      color: #f1f5f9;
+      margin-bottom: 8px;
+    }
+
+    .page-desc {
+      font-size: 14px;
+      color: #94a3b8;
+      margin-bottom: 24px;
+      line-height: 1.5;
+    }
+
+    .card {
+      background-color: #142033;
+      border: 1px solid #22344f;
+      border-radius: 16px;
+      padding: 26px 22px;
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.35);
+      text-align: left;
+    }
+
+    .form-group {
+      margin-bottom: 18px;
+    }
+
+    label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      color: #cbd5e1;
+      margin-bottom: 8px;
+    }
+
+    input[type="password"] {
+      width: 100%;
+      padding: 13px 15px;
+      font-size: 14px;
+      background-color: #1a2940;
+      border: 1px solid #2a3f5f;
+      border-radius: 10px;
+      outline: none;
+      color: #f8fafc;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    input[type="password"]::placeholder {
+      color: #6b7f9c;
+    }
+
+    input[type="password"]:focus {
+      border-color: #2f74e8;
+      box-shadow: 0 0 0 3px rgba(47, 116, 232, 0.18);
+    }
+
+    .btn-submit {
+      width: 100%;
+      padding: 14px;
+      background-color: #2f74e8;
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.6px;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: background-color 0.2s, transform 0.1s;
+      margin-top: 4px;
+    }
+
+    .btn-submit:hover {
+      background-color: #2563d4;
+    }
+
+    .btn-submit:active {
+      transform: scale(0.99);
+    }
+
+    .btn-submit:disabled {
+      background-color: #1e3a6b;
+      color: #8da4c4;
+      cursor: not-allowed;
+    }
+
+    .status-msg {
+      margin-top: 16px;
+      font-size: 13px;
+      text-align: center;
+      font-weight: 500;
+      display: none;
+      padding: 11px 12px;
+      border-radius: 10px;
+      line-height: 1.4;
+    }
+
+    .status-error {
+      display: block;
+      background-color: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      color: #fca5a5;
+    }
+
+    .status-success {
+      display: block;
+      background-color: rgba(34, 197, 94, 0.14);
+      border: 1px solid rgba(34, 197, 94, 0.35);
+      color: #86efac;
+    }
+
+    .footer {
+      margin-top: 24px;
+      font-size: 12px;
+      color: #64748b;
+      font-weight: 500;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <div class="icon-box">
+      <svg viewBox="0 0 24 24">
+        <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+        <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+        <circle cx="12" cy="16" r="1"></circle>
+      </svg>
+    </div>
+
+    <h1 class="brand-title">JRS STORE</h1>
+    <p class="brand-subtitle">RECUPERAÇÃO DE CONTA</p>
+
+    <h2 class="page-title">Redefinir senha</h2>
+    <p class="page-desc" id="descText">Crie uma nova senha para acessar sua conta.</p>
+
+    <div class="card">
+      <form id="resetForm">
+        <div class="form-group">
+          <label for="newPassword">Nova senha</label>
+          <input type="password" id="newPassword" placeholder="Digite sua nova senha" required minlength="6">
+        </div>
+
+        <div class="form-group">
+          <label for="confirmPassword">Confirmar senha</label>
+          <input type="password" id="confirmPassword" placeholder="Repita sua nova senha" required minlength="6">
+        </div>
+
+        <button type="submit" class="btn-submit" id="submitBtn">ALTERAR SENHA</button>
+
+        <div id="statusMessage" class="status-msg"></div>
+      </form>
+    </div>
+
+    <footer class="footer">
+      &copy; 2026 JRS Store. Todos os direitos reservados.
+    </footer>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+    import { getAuth, verifyPasswordResetCode, confirmPasswordReset } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+
+    // SUBSTITUA PELAS CONFIGURAÇÕES DO SEU PROJETO FIREBASE
+    const firebaseConfig = {
+      apiKey: "SUA_API_KEY",
+      authDomain: "rx7-store.firebaseapp.com",
+      projectId: "rx7-store",
+      storageBucket: "rx7-store.appspot.com",
+      messagingSenderId: "SEU_SENDER_ID",
+      appId: "SEU_APP_ID"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const actionCode = urlParams.get('oobCode');
+
+    const form = document.getElementById('resetForm');
+    const submitBtn = document.getElementById('submitBtn');
+    const statusMsg = document.getElementById('statusMessage');
+    const descText = document.getElementById('descText');
+
+    function showMessage(text, isError = true) {
+      statusMsg.textContent = text;
+      statusMsg.className = 'status-msg ' + (isError ? 'status-error' : 'status-success');
+    }
+
+    if (!actionCode) {
+      showMessage("Link inválido ou expirado. Solicite uma nova redefinição de senha.");
+      submitBtn.disabled = true;
+    } else {
+      verifyPasswordResetCode(auth, actionCode)
+        .then((email) => {
+          descText.textContent = `Crie uma nova senha para acessar a conta ${email}.`;
+        })
+        .catch(() => {
+          showMessage("Este link já foi usado ou expirou. Solicite um novo e-mail.");
+          submitBtn.disabled = true;
+        });
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+
+      const newPass = document.getElementById('newPassword').value;
+      const confirmPass = document.getElementById('confirmPassword').value;
+
+      if (newPass !== confirmPass) {
+        showMessage("As senhas não coincidem. Verifique e tente novamente.");
+        return;
+      }
+
+      if (newPass.length < 6) {
+        showMessage("A senha deve ter pelo menos 6 caracteres.");
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = "ALTERANDO...";
+
+      try {
+        await confirmPasswordReset(auth, actionCode, newPass);
+        showMessage("Senha alterada com sucesso! Você já pode fazer login na JRS STORE.", false);
+        form.reset();
+        submitBtn.textContent = "SENHA ALTERADA";
+      } catch (error) {
+        showMessage("Erro ao redefinir a senha. O link pode ter expirado.");
+        submitBtn.disabled = false;
+        submitBtn.textContent = "ALTERAR SENHA";
+      }
+    });
+  </script>
+</body>
+</html>
