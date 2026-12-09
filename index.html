@@ -2482,7 +2482,7 @@
             <h2 class="section-title" style="margin-bottom: 20px;">Painel</h2>
             <div id="customerUsersSection">
                 <h3 style="color:#fff; margin-bottom:8px;"><i class="fas fa-users"></i> Clientes cadastrados</h3>
-                <p style="color:#9b9bb0; font-size:.84rem; margin-bottom:12px;">Pesquise clientes, altere o nome e envie links de redefinição de senha. O bloqueio de acesso é exclusivo do Dono.</p>
+                <p style="color:#9b9bb0; font-size:.84rem; margin-bottom:12px;">Pesquise pelo nome de usuário, altere o nome e envie um link de redefinição de senha. O bloqueio de clientes é exclusivo do proprietário.</p>
                 <input id="customerSearchInput" class="form-control" type="search" placeholder="Pesquisar cliente pelo nome de usuário..." oninput="filterCustomerProfiles()" style="margin-bottom:12px;max-width:100%;">
                 <div id="customerUsersList" style="color:#c8c8d8;">Carregando clientes...</div>
             </div>
@@ -3797,16 +3797,85 @@
         }
 
         function canManagerBlockMember(member) {
-            // Bloqueio de login é uma permissão exclusiva do Dono.
-            return false;
+            if (adminAccessLevel !== "store_manager" || isCurrentUserBlocked() || !member) return false;
+            const targetRole = member.role || "stock_assistant";
+            const targetUser = (member.user || "").toLowerCase();
+            if (["unblocker", "store_manager", "owner"].includes(targetRole)) return false;
+            return (targetRole === "stock_assistant" || targetRole === "attendant") && targetUser !== loggedAdminUsername;
         }
 
         function blockTemporaryByManager(key) {
-            alert("Somente o Dono pode bloquear ou impedir o acesso de uma conta ao site.");
+            if (adminAccessLevel !== "store_manager" || isCurrentUserBlocked()) return;
+            const member = teamMembers[key];
+            const targetRole = member ? (member.role || "stock_assistant") : "";
+            if (!member || !canManagerBlockMember(member) || !["stock_assistant", "attendant"].includes(targetRole)) {
+                alert("O Supervisor só pode bloquear temporariamente contas de Repositor e Entregador (nunca Suporte, outro Supervisor ou Dono).");
+                return;
+            }
+            if (hasAnyAccountLock(member)) {
+                alert("Esta conta já possui bloqueio ativo.");
+                return;
+            }
+
+            const targetName = formatDisplayName(member.user);
+            const targetRoleLabel = ROLE_LABELS[targetRole] || targetRole;
+            const actorName = formatDisplayName(loggedAdminUsername);
+            const actorRoleLabel = ROLE_LABELS[adminAccessLevel] || adminAccessLevel;
+
+            openLockReasonModal({
+                type: "block",
+                key,
+                isLoginLock: true,
+                managerTempOnly: true,
+                actorRoleKey: adminAccessLevel,
+                payload: { blocked: true },
+                locksText: "Bloqueio Temporário de Conta",
+                targetName,
+                targetRoleLabel,
+                actorName,
+                actorRoleLabel,
+                auditPrefix: "Supervisor ",
+                title: `Bloquear Temporariamente ${targetName}`,
+                subtitle: `Bloqueio temporário de login para ${targetName} (${targetRoleLabel}) — máximo de 5 dias (ou horas) e motivo:`
+            });
         }
 
         function blockAccountByUnblocker(key) {
-            alert("Somente o Dono pode bloquear ou impedir o acesso de uma conta ao site. O Suporte continua podendo realizar desbloqueios autorizados.");
+            if (adminAccessLevel !== "unblocker") return;
+            const member = teamMembers[key];
+            if (!member) return;
+
+            const targetUser = (member.user || "").toLowerCase();
+            if (member.role === "owner") {
+                alert("O Suporte não pode bloquear a conta do Dono.");
+                return;
+            }
+
+            if (hasAnyAccountLock(member)) {
+                alert("Esta conta já possui bloqueio ativo.");
+                return;
+            }
+
+            const targetName = formatDisplayName(member.user);
+            const targetRoleLabel = ROLE_LABELS[member.role] || member.role;
+            const actorName = formatDisplayName(loggedAdminUsername);
+            const actorRoleLabel = ROLE_LABELS[adminAccessLevel] || adminAccessLevel;
+
+            openLockReasonModal({
+                type: "block",
+                key,
+                isLoginLock: true,
+                actorRoleKey: adminAccessLevel,
+                payload: { blocked: true },
+                locksText: "Bloqueio de Loguin",
+                targetName,
+                targetRoleLabel,
+                actorName,
+                actorRoleLabel,
+                auditPrefix: "Suporte ",
+                title: `Bloquear Login de ${targetName}`,
+                subtitle: `Bloqueio temporário de login para ${targetName} (${targetRoleLabel}) — máx. 5 dias ou por horas:`
+            });
         }
 
         function renderUnblockerView() {
@@ -3848,7 +3917,7 @@
                     ? (isPermForSupport
                         ? `<span style="font-size:0.74rem; color:#ff80aa; font-weight:600;"><i class="fas fa-lock"></i> Permanente (apenas Dono)</span>`
                         : `<button type="button" class="btn-unblock-user" onclick="unblockTeamMember('${key}')"><i class="fas fa-unlock"></i> Desbloquear com Motivo</button>`)
-                    : `<span style="font-size:0.74rem;color:#9b9bb0;">Bloqueio somente pelo Dono</span>`;
+                    : `<button type="button" class="btn-clear-logs" onclick="blockAccountByUnblocker('${key}')"><i class="fas fa-lock"></i> Bloquear com Motivo</button>`;
 
                 return `
                     <div class="category-list-item">
@@ -3955,7 +4024,6 @@
             if (adminAccessLevel === "owner" || adminAccessLevel === "store_manager") {
                 renderTeamList();
             }
-            if (canManageCustomerProfiles()) loadCustomerProfilesForAdmin();
         }
 
         function escapeHtml(text) {
@@ -5026,6 +5094,16 @@
                             <button type="button" class="btn-save-locks" onclick="saveMemberLocks('${key}')">Salvar Bloqueios</button>
                         </div>
                     `;
+                } else if (isManager && canManagerBlockMember(member)) {
+                    const tempBlockBtn = !hasLocks
+                        ? `<button type="button" class="btn-clear-logs" style="margin-top:4px;" onclick="blockTemporaryByManager('${key}')"><i class="fas fa-clock"></i> Bloquear Temporariamente</button>`
+                        : `<span style="font-size:0.73rem; color:#ff80aa; font-weight:600;"><i class="fas fa-lock"></i> Conta já bloqueada</span>`;
+
+                    lockControlsHtml = `
+                        <div class="account-lock-panel">
+                            ${tempBlockBtn}
+                        </div>
+                    `;
                 }
 
                 const unblockBtnHtml = (isOwner && hasLocks)
@@ -5853,9 +5931,10 @@
             }
         }
 
-        function openAdminClick() {
-            // Verifica a sessão atual do Firebase antes de mostrar a tela de login.
-            // Isso evita a corrida em que o atalho é pressionado antes de onAuthStateChanged terminar.
+        async function openAdminClick() {
+            // Aguarda o Firebase restaurar a sessão persistente antes de decidir o acesso.
+            try { await initialAuthStateReady; } catch (e) {}
+
             const firebaseUser = auth && auth.currentUser ? auth.currentUser : null;
             const isOwnerGoogleSession = !!(
                 firebaseUser &&
@@ -5870,16 +5949,24 @@
                 adminAccessLevel = 'owner';
                 loggedAdminUsername = OWNER_EMAIL;
                 if (!currentSessionId) currentSessionId = generateAdminSessionId();
+                refreshAdminViews();
+                loadCustomerProfilesForAdmin();
+                const adminModal = document.getElementById('adminPanelModal');
+                if (adminModal) adminModal.style.display = 'flex';
+                return;
             }
 
-            if (isAdminLoggedIn) {
-                refreshAdminViews();
-                if (canManageCustomerProfiles()) loadCustomerProfilesForAdmin();
-                toggleModal('adminPanelModal');
-            } else {
-                clearLoginBlockNotice();
-                toggleModal('loginModal');
+            // Sem a sessão Google do proprietário, oferece autenticação Google diretamente.
+            // Se a pessoa for membro da equipe, o formulário tradicional continua disponível
+            // quando ela já estiver autenticada como cliente ou abrir o acesso de equipe.
+            if (!firebaseUser || (firebaseUser.email || '').toLowerCase() === OWNER_EMAIL) {
+                await signInWithGoogle();
+                return;
             }
+
+            clearLoginBlockNotice();
+            const loginModal = document.getElementById('loginModal');
+            if (loginModal) loginModal.style.display = 'flex';
         }
 
         function handleLogin(e) {
@@ -5950,6 +6037,7 @@
                 toggleModal('loginModal');
                 
                 refreshAdminViews();
+                if (canManageCustomerProfiles()) loadCustomerProfilesForAdmin();
                 toggleModal('adminPanelModal');
                 alert(`Olá, ${formatDisplayName(user)}! Seja bem-vindo ao painel de admin.`);
             } else {
@@ -5972,8 +6060,6 @@
             document.getElementById('customerName').required = registering;
             document.getElementById('customerPassword').autocomplete = registering ? 'new-password' : 'current-password';
             document.getElementById('customerAuthSubmit').textContent = registering ? 'Criar conta' : 'Entrar';
-            const forgotButton = document.getElementById('customerForgotPassword');
-            if (forgotButton) forgotButton.style.display = registering ? 'none' : 'block';
             document.getElementById('customerAuthSwitch').innerHTML = registering
                 ? 'Já tem uma conta? <button type="button" onclick="setCustomerAuthMode(\'login\')">Entrar</button>'
                 : 'Ainda não tem conta? <button type="button" onclick="setCustomerAuthMode(\'register\')">Criar cadastro</button>';
@@ -6058,7 +6144,7 @@
         }
 
         function canManageCustomerProfiles() {
-            if (!isAdminLoggedIn) return false;
+            if (!isAdminLoggedIn || isCurrentUserBlocked()) return false;
             if (adminAccessLevel === 'owner') return isOwnerGoogleAuthenticated;
             return adminAccessLevel === 'store_manager';
         }
@@ -6102,7 +6188,7 @@
                 const username = escapeHtml(profile.username || profile.displayName || 'Cliente');
                 const email = escapeHtml(profile.email || 'E-mail não informado');
                 const blocked = !!profile.disabled;
-                const blockButton = adminAccessLevel === 'owner'
+                const blockButton = adminAccessLevel === 'owner' && isOwnerGoogleAuthenticated
                     ? `<button type="button" style="background:${blocked ? '#087f5b' : '#a83245'}" onclick="setCustomerBlocked('${uid}',${!blocked})">${blocked ? 'Desbloquear' : 'Bloquear'}</button>`
                     : '';
                 return `<div class="customer-user-row"><div><strong>${username}</strong><div style="font-size:.82rem;color:#9b9bb0;">${email}</div><div style="font-size:.78rem;color:${blocked ? '#ff8585' : '#6ee7b7'};">${blocked ? 'Acesso bloqueado' : 'Acesso liberado'}</div></div><div class="customer-user-actions"><button type="button" onclick="editCustomerUsername('${uid}')">Alterar nome</button><button type="button" class="reset-pass" onclick="sendCustomerPasswordReset('${encodeURIComponent(profile.email || '')}')">Redefinir senha</button>${blockButton}</div></div>`;
@@ -6137,11 +6223,6 @@
             } catch (error) { console.error(error); alert('Não foi possível alterar o nome. Verifique as regras do Realtime Database.'); }
         }
 
-        function getPasswordResetActionCodeSettings() {
-            const storeUrl = window.location.origin + window.location.pathname.replace(/[^/]*$/, '');
-            return { url: storeUrl, handleCodeInApp: false };
-        }
-
         async function sendCustomerResetLinkFromLogin() {
             const email = (document.getElementById('customerEmail')?.value || '').trim().toLowerCase();
             const errorBox = document.getElementById('customerAuthError');
@@ -6151,7 +6232,7 @@
                 return;
             }
             try {
-                await auth.sendPasswordResetEmail(email, getPasswordResetActionCodeSettings());
+                await auth.sendPasswordResetEmail(email);
                 if (errorBox) errorBox.textContent = 'Enviamos um link de redefinição para seu e-mail. Confira também a caixa de spam.';
             } catch (error) {
                 if (errorBox) errorBox.textContent = customerAuthErrorMessage(error);
@@ -6164,7 +6245,7 @@
             if (!email) { alert('Este cliente não possui e-mail cadastrado.'); return; }
             if (!confirm('Enviar um link de redefinição de senha para ' + email + '?')) return;
             try {
-                await auth.sendPasswordResetEmail(email, getPasswordResetActionCodeSettings());
+                await auth.sendPasswordResetEmail(email);
                 alert('Link de redefinição enviado para o e-mail do cliente.');
             } catch (error) { alert(customerAuthErrorMessage(error)); }
         }
@@ -6281,8 +6362,13 @@
             }
         }
 
+        let resolveInitialAuthState;
+        const initialAuthStateReady = new Promise(resolve => { resolveInitialAuthState = resolve; });
+        let initialAuthStateResolved = false;
+
         auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
         auth.onAuthStateChanged(async (user) => {
+            if (!initialAuthStateResolved) { initialAuthStateResolved = true; resolveInitialAuthState(); }
             stopCartCloudSync();
             if (!user) {
                 isOwnerGoogleAuthenticated = false;
